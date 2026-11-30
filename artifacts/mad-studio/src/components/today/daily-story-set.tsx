@@ -27,7 +27,7 @@ import {
   setPostTime,
 } from "@/lib/templates/daily-story-set"
 import { pieceType, TODAY_STORY_CORNER, useStoryCardStyle, withoutPrices } from "@/lib/templates/story-card-style"
-import { bakeStoryPng, useKitStories, type KitStory } from "@/lib/templates/use-kit-stories"
+import { bakeStoryPng, markInStorySet, useKitStories, type KitStory } from "@/lib/templates/use-kit-stories"
 import { nzDateKey, parseWebsiteHours, type WebsiteContact } from "@/lib/templates/wls-opening-hours"
 import { useBrandSetting } from "@/lib/use-brand-setting"
 import { cn } from "@/lib/utils"
@@ -98,11 +98,19 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         price: row.price,
         discountedAt: row.discountedAt ?? null,
         storySharedAt: row.usage.storySharedAt ?? null,
+        storySetAt: row.usage.storySetAt ?? null,
       })),
     [eligible]
   )
-  const arrivalIds = useMemo(() => pickArrivals(pieces, 10).map((p) => p.id), [pieces])
-  const sale = useMemo(() => pickSale(pieces, 5), [pieces])
+  // Pieces out in an earlier day's set are skipped; today's booked set keeps its own.
+  const todayStart = useMemo(() => {
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    return start.toISOString()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todayKey])
+  const arrivalIds = useMemo(() => pickArrivals(pieces, 10, todayStart).map((p) => p.id), [pieces, todayStart])
+  const sale = useMemo(() => pickSale(pieces, 5, todayStart), [pieces, todayStart])
   useEffect(() => {
     const ids = [...arrivalIds, ...sale.quarter.map((p) => p.id), ...sale.half.map((p) => p.id)]
     setCutoutIds((current) => (current.join() === ids.join() ? current : ids))
@@ -233,11 +241,13 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     setBooking(true)
     try {
       const urls: string[] = []
+      const pieceIds: string[] = []
       for (const frame of included) {
         const node = nodes.current[frame.id]
         if (!node) continue
         const { blob } = await bakeStoryPng(node)
         urls.push(await uploadRenderedPng(blob, entityId))
+        if (stories.has(frame.id)) pieceIds.push(frame.id)
       }
       if (urls.length === 0) throw new Error("The Stories aren't ready yet.")
       const start = setPostTime(new Date(), 8)
@@ -257,6 +267,11 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
           time: new Date(start.getTime() + index * 60 * 1000),
         })),
       })
+      // So tomorrow's set moves on to pieces that haven't been out yet.
+      const unmarked = await markInStorySet(entityId, pieceIds, true)
+      if (unmarked > 0) {
+        toast.warning(`${unmarked} piece${unmarked === 1 ? "" : "s"} couldn't be marked as posted, so may show again tomorrow.`)
+      }
       toast.success(
         `${urls.length} Stories booked for ${start.toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit" })} on Instagram and Facebook${how === "auto" ? " (automatically)" : ""}.`
       )
@@ -312,6 +327,11 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         .gte("scheduled_time", start.toISOString())
         .lt("scheduled_time", end.toISOString())
       if (error) throw new Error(error.message)
+      // Back in the running for today's set once it's approved again.
+      const setIds = [...arrivals, ...quarter, ...half]
+        .filter((story) => story.row.usage.storySetAt && story.row.usage.storySetAt >= todayStart)
+        .map((story) => story.row.marketingEntityId)
+      await markInStorySet(entityId, setIds, false)
       // Stops Auto booking it straight back while it's being edited.
       autoTried.current = true
       await checkBooked()

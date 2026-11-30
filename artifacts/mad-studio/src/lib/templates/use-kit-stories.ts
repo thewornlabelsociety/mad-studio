@@ -146,6 +146,7 @@ async function saveStoryState(body: {
   entityId: string
   marketingEntityId: string
   shared?: boolean
+  inSet?: boolean
   cutoutUrl?: string
 }): Promise<{ sharedAt: string | null }> {
   const res = await fetch("/api/templates/wls-daily-story/story-state", {
@@ -160,6 +161,17 @@ async function saveStoryState(body: {
   }
   if (!res.ok) throw new Error(data.error || "Couldn't save the Story.")
   return { sharedAt: data.sharedAt ?? null }
+}
+
+/**
+ * Stamp pieces as out in today's daily Story set (or clear the stamp), so the
+ * next day's set moves on to new pieces. Returns how many failed.
+ */
+export async function markInStorySet(entityId: string, ids: string[], inSet: boolean): Promise<number> {
+  const results = await Promise.allSettled(
+    ids.map((marketingEntityId) => saveStoryState({ entityId, marketingEntityId, inSet }))
+  )
+  return results.filter((result) => result.status === "rejected").length
 }
 
 /**

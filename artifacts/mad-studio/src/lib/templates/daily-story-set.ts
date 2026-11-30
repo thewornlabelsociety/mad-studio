@@ -10,6 +10,14 @@ export type SetPiece = {
   price: number | null
   discountedAt?: string | null
   storySharedAt?: string | null
+  /** When the piece last went out in a daily set. */
+  storySetAt?: string | null
+}
+
+/** Out in a set before `todayStart` (today's own set still shows its pieces). */
+function inEarlierSet(row: SetPiece, todayStart: string | null): boolean {
+  if (!row.storySetAt) return false
+  return todayStart == null || row.storySetAt < todayStart
 }
 
 /** Whole-number percent off, e.g. was 40, now 30 gives 25. */
@@ -18,9 +26,15 @@ export function percentOffOf(was: number, now: number): number {
   return Math.round(((was - now) / was) * 100)
 }
 
-/** The newest new arrivals not yet in a Story: not marked down, never shared. */
-export function pickArrivals<T extends SetPiece>(rows: T[], count = 10): T[] {
-  return rows.filter((row) => row.wasPrice == null && !row.storySharedAt).slice(0, count)
+/**
+ * The newest new arrivals not yet in a Story: not marked down, never shared,
+ * and not in an earlier day's set. `todayStart` (ISO) keeps today's booked
+ * pieces in today's set.
+ */
+export function pickArrivals<T extends SetPiece>(rows: T[], count = 10, todayStart: string | null = null): T[] {
+  return rows
+    .filter((row) => row.wasPrice == null && !row.storySharedAt && !inEarlierSet(row, todayStart))
+    .slice(0, count)
 }
 
 /**
@@ -39,11 +53,18 @@ export function groupByVibe<T>(items: T[], vibeOf: (item: T) => string | null | 
 /**
  * Up to `perBucket` marked-down pieces at about 25% off and about 50% off,
  * newest markdowns first. "About" allows for prices rounded in the shop:
- * 15–37% counts as 25% off, 38–65% as 50% off.
+ * 15–37% counts as 25% off, 38–65% as 50% off. A piece already in an
+ * earlier set at this markdown is left out; a newer markdown brings it back.
  */
-export function pickSale<T extends SetPiece>(rows: T[], perBucket = 5): { quarter: T[]; half: T[] } {
+export function pickSale<T extends SetPiece>(
+  rows: T[],
+  perBucket = 5,
+  todayStart: string | null = null
+): { quarter: T[]; half: T[] } {
   const marked = rows
     .filter((row) => row.wasPrice != null && row.price != null)
+    // Each markdown goes out once: skip pieces already in a set since they were marked down.
+    .filter((row) => !(inEarlierSet(row, todayStart) && row.storySetAt! >= (row.discountedAt ?? "")))
     .sort((a, b) => (b.discountedAt ?? "").localeCompare(a.discountedAt ?? ""))
   const off = (row: T) => percentOffOf(row.wasPrice!, row.price!)
   return {
