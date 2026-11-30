@@ -1,0 +1,300 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+import { Link } from "wouter"
+import { ArrowRight, ChevronDown, ChevronUp, Loader2, RefreshCw, Sparkles, Undo2, Wand2, X } from "lucide-react"
+import { toast } from "sonner"
+
+import { directorApi, formatNzTime, GOAL_LABEL, type DirectorDraft, type DraftsResponse } from "@/lib/director/client"
+import { writeDirectorHandoff } from "@/lib/director/studio-handoff"
+import { cn } from "@/lib/utils"
+
+const TWEAKS = ["Shorter", "More playful", "More Kiwi", "Different pieces", "Stronger hook"]
+
+/** Today's posts, drafted each morning by the creative director. */
+export function MorningDrafts({ entityId }: { entityId: string }) {
+  const [data, setData] = useState<DraftsResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [drafting, setDrafting] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      setData(await directorApi.drafts(entityId))
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't load today's drafts.")
+    }
+  }, [entityId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const draftNow = async () => {
+    setDrafting(true)
+    try {
+      const result = await directorApi.run(entityId)
+      if (result.created === 0) toast.message(result.note ?? "Nothing is due today.")
+      else toast.success(`${result.created} drafts ready.`)
+      await load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't draft today's posts.")
+    } finally {
+      setDrafting(false)
+    }
+  }
+
+  const replace = (draft: DirectorDraft) =>
+    setData((current) => current && { ...current, drafts: current.drafts.map((d) => (d.id === draft.id ? { ...d, ...draft, theme: d.theme } : d)) })
+
+  const drafts = data?.drafts ?? []
+  const ready = drafts.filter((d) => d.status === "ready")
+  const handled = drafts.filter((d) => d.status !== "ready")
+
+  return (
+    <section className="border-2 border-mad-black bg-mad-white shadow-keycap-sm">
+      <div className="flex items-center justify-between gap-2 border-b-2 border-mad-black px-3 py-2">
+        <div className="min-w-0">
+          <p className="font-typewriter text-[0.7rem] font-bold tracking-widest text-mad-vermillion uppercase">Creative director</p>
+          <h2 className="font-typewriter text-xs font-bold tracking-wide uppercase">Morning drafts</h2>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Link
+            href={`/themes?eid=${encodeURIComponent(entityId)}`}
+            className="border-2 border-mad-black px-2 py-1 font-typewriter text-[0.68rem] font-bold tracking-wider uppercase hover:bg-mad-lime"
+          >
+            Themes
+          </Link>
+          <button
+            type="button"
+            onClick={draftNow}
+            disabled={drafting}
+            title={drafts.length > 0 ? "Draft today's posts again (replaces drafts you haven't used)" : "Draft today's posts"}
+            className="inline-flex items-center gap-1 border-2 border-mad-black bg-mad-lime px-2 py-1 font-typewriter text-[0.68rem] font-bold tracking-wider uppercase disabled:opacity-60"
+          >
+            {drafting ? <Loader2 className="size-3 animate-spin" /> : drafts.length > 0 ? <RefreshCw className="size-3" /> : <Sparkles className="size-3" />}
+            {drafting ? "Drafting" : drafts.length > 0 ? "Redo" : "Draft now"}
+          </button>
+        </div>
+      </div>
+
+      {error ? (
+        <p className="px-3 py-3 text-xs text-mad-vermillion">{error}</p>
+      ) : !data ? (
+        <p className="flex items-center gap-2 px-3 py-3 text-xs text-neutral-500">
+          <Loader2 className="size-3 animate-spin" /> Loading
+        </p>
+      ) : drafts.length === 0 ? (
+        <p className="px-3 py-3 text-xs text-neutral-600">
+          No drafts yet today. They're made each morning after new stock comes in, or press Draft now.
+        </p>
+      ) : (
+        <ul className="divide-y divide-neutral-200">
+          {ready.map((draft) => (
+            <DraftCard key={draft.id} draft={draft} entityId={entityId} pieces={data.pieces} onChange={replace} />
+          ))}
+          {handled.map((draft) => (
+            <li key={draft.id} className="flex items-center gap-2 px-3 py-2 text-xs text-neutral-500">
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-semibold">{draft.status === "approved" ? "Used" : "Skipped"}:</span> {draft.title}
+              </span>
+              {draft.status === "skipped" ? (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 hover:text-mad-black"
+                  onClick={async () => {
+                    try {
+                      replace((await directorApi.setStatus(draft.id, "ready")).draft)
+                    } catch (e) {
+                      toast.error(e instanceof Error ? e.message : "Couldn't bring it back.")
+                    }
+                  }}
+                >
+                  <Undo2 className="size-3" /> Bring back
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function DraftCard({
+  draft,
+  entityId,
+  pieces,
+  onChange,
+}: {
+  draft: DirectorDraft
+  entityId: string
+  pieces: DraftsResponse["pieces"]
+  onChange: (draft: DirectorDraft) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [ask, setAsk] = useState("")
+
+  const run = async (label: string, job: () => Promise<{ draft: DirectorDraft }>) => {
+    setBusy(label)
+    try {
+      onChange((await job()).draft)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "That didn't work.")
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const useDraft = async () => {
+    setBusy("use")
+    try {
+      await directorApi.setStatus(draft.id, "approved")
+      writeDirectorHandoff(entityId, {
+        draftId: draft.id,
+        hook: draft.hook,
+        caption: draft.caption,
+        hashtags: draft.hashtags,
+        slides: draft.slides,
+      })
+      const qs = new URLSearchParams({ eid: entityId, draft: draft.id })
+      if (draft.item_ids.length > 0) {
+        qs.set("items", draft.item_ids.join(","))
+        qs.set("format", draft.format === "story" ? "story" : "carousel")
+      } else {
+        // Text-led post: Studio starts from the caption.
+        try {
+          sessionStorage.setItem(`studio-prompt:${entityId}`, draft.caption)
+        } catch {
+          // ignore
+        }
+        qs.set("step", "2")
+        qs.set("fresh", "1")
+      }
+      window.location.assign(`/studio?${qs.toString()}`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't open it in Studio.")
+      setBusy(null)
+    }
+  }
+
+  const thumbs = draft.item_ids.map((id) => pieces[id]).filter((p) => p?.image).slice(0, 5)
+  const goal = draft.theme?.goal
+
+  return (
+    <li className="space-y-2 px-3 py-3">
+      <div className="flex items-center gap-2 text-[0.7rem]">
+        <span className="font-mono tabular-nums text-neutral-600">{formatNzTime(draft.post_at)}</span>
+        {draft.theme ? (
+          <span
+            className={cn(
+              "border px-1.5 py-0.5 font-typewriter font-bold tracking-wider uppercase",
+              goal === "sell" ? "border-mad-vermillion text-mad-vermillion" : goal === "talk" ? "border-mad-black" : "border-neutral-400 text-neutral-600"
+            )}
+            title={goal ? GOAL_LABEL[goal] : undefined}
+          >
+            {draft.theme.name}
+          </span>
+        ) : null}
+        <span className="ml-auto text-neutral-500 capitalize">{draft.format}</span>
+      </div>
+
+      <div>
+        <p className="text-sm font-semibold leading-snug">{draft.hook}</p>
+        <p className="mt-0.5 text-[0.7rem] text-neutral-500">{draft.reason}</p>
+      </div>
+
+      {thumbs.length > 0 ? (
+        <div className="flex gap-1">
+          {thumbs.map((p, n) => (
+            <img key={n} src={p!.image!} alt={p!.title} loading="lazy" className="size-12 border border-neutral-300 object-cover" />
+          ))}
+        </div>
+      ) : null}
+
+      <button type="button" onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-1 text-[0.7rem] font-semibold text-neutral-600 hover:text-mad-black">
+        {open ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+        {open ? "Hide slides and caption" : `See ${draft.slides.length} slides and caption`}
+      </button>
+
+      {open ? (
+        <div className="space-y-2 border-l-2 border-mad-lime pl-2 text-xs">
+          <ol className="space-y-1">
+            {draft.slides.map((s, n) => (
+              <li key={n}>
+                <span className="font-mono text-neutral-400">{n + 1}.</span> <span className="font-semibold">{s.headline}</span>
+                {s.subhead ? <span className="text-neutral-600"> · {s.subhead}</span> : null}
+                {s.item_id && pieces[s.item_id] ? <span className="text-neutral-400"> ({pieces[s.item_id].title})</span> : null}
+              </li>
+            ))}
+          </ol>
+          <p className="whitespace-pre-line text-neutral-800">{draft.caption}</p>
+          {draft.hashtags.length > 0 ? <p className="text-neutral-500">{draft.hashtags.map((t) => `#${t}`).join(" ")}</p> : null}
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap gap-1">
+        {TWEAKS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            disabled={busy !== null}
+            onClick={() => run(t, () => directorApi.revise(draft.id, { instruction: t }))}
+            className="border border-neutral-300 px-1.5 py-0.5 text-[0.7rem] hover:border-mad-black disabled:opacity-50"
+          >
+            {busy === t ? <Loader2 className="inline size-3 animate-spin" /> : null} {t}
+          </button>
+        ))}
+      </div>
+      <form
+        className="flex gap-1"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!ask.trim()) return
+          void run("ask", () => directorApi.revise(draft.id, { instruction: ask.trim() })).then(() => setAsk(""))
+        }}
+      >
+        <input
+          value={ask}
+          onChange={(e) => setAsk(e.target.value)}
+          maxLength={300}
+          placeholder="Or say what to change"
+          className="min-w-0 flex-1 border border-neutral-300 px-2 py-1 text-xs"
+        />
+        <button type="submit" disabled={busy !== null || !ask.trim()} className="border border-mad-black px-2 text-xs disabled:opacity-50" aria-label="Rewrite">
+          {busy === "ask" ? <Loader2 className="size-3 animate-spin" /> : <Wand2 className="size-3" />}
+        </button>
+      </form>
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={useDraft}
+          disabled={busy !== null}
+          className="inline-flex flex-1 items-center justify-center gap-1 border-2 border-mad-black bg-mad-black px-2 py-1.5 font-typewriter text-[0.7rem] font-bold tracking-wider text-mad-white uppercase disabled:opacity-60"
+        >
+          {busy === "use" ? <Loader2 className="size-3 animate-spin" /> : <ArrowRight className="size-3" />} Use in Studio
+        </button>
+        <button
+          type="button"
+          onClick={() => run("new", () => directorApi.revise(draft.id, { fresh: true }))}
+          disabled={busy !== null}
+          className="inline-flex items-center gap-1 border-2 border-mad-black px-2 py-1.5 font-typewriter text-[0.7rem] font-bold tracking-wider uppercase disabled:opacity-60"
+        >
+          {busy === "new" ? <Loader2 className="size-3 animate-spin" /> : <Sparkles className="size-3" />} New idea
+        </button>
+        <button
+          type="button"
+          onClick={() => run("skip", () => directorApi.setStatus(draft.id, "skipped"))}
+          disabled={busy !== null}
+          aria-label="Skip"
+          title="Skip"
+          className="border-2 border-neutral-300 px-2 py-1.5 text-neutral-600 hover:border-mad-black disabled:opacity-60"
+        >
+          <X className="size-3" />
+        </button>
+      </div>
+    </li>
+  )
+}

@@ -79,6 +79,13 @@ export function buildCalendarViews(input: {
         ]
       : []),
     {
+      id: "themes",
+      href: `/themes${entityQuery}`,
+      match: "/themes",
+      label: "Themes",
+      description: "What the creative director drafts, and how often",
+    },
+    {
       id: "campaigns",
       href: `/campaigns${entityQuery}`,
       match: "/campaigns",

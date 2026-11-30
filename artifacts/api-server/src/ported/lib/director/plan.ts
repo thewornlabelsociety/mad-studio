@@ -77,7 +77,7 @@ const draftSchema = z.object({
   hook: z.string().min(1).max(160),
   angle_note: z.string().max(200),
   slides: z.array(slideSchema).min(1).max(10),
-  caption: z.string().min(1).max(2000),
+  caption: z.string().min(1).max(600),
   hashtags: z.array(z.string().max(40)).max(10),
   post_time: z.string().regex(/^\d{1,2}:\d{2}$/),
   alternatives: z.array(z.object({ title: z.string().max(90), hook: z.string().max(160) })).max(2),
@@ -101,6 +101,7 @@ function systemPrompt(brief: Brief): string {
     "Only feature pieces by the exact ids listed under 'Pieces available'. Use each piece once across all drafts.",
     "Match each piece to the theme: sale themes use pieces with a 'was' price or this week's dots; a vibe edit uses one vibe; designer drops use known designer labels.",
     "Don't repeat an angle from the last 30 days. Tie in the season or a coming date when it fits naturally.",
+    "Captions: under 450 characters, line breaks allowed, hashtags go in the hashtags list only.",
     "Hashtags: lowercase, no #, specific to NZ and the post, at most 8.",
   ].join("\n")
 }

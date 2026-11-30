@@ -1,5 +1,6 @@
 "use client"
 
+import { MorningDrafts } from "@/components/director/morning-drafts"
 import { useMemo, useState } from "react"
 import { Link } from "wouter"
 
@@ -131,6 +132,8 @@ export function TodayCommandDashboard({
       <div className="grid min-h-0 flex-1 grid-cols-12 gap-3">
         {/* Left: the day's jobs and what goes out automatically. */}
         <div className="col-span-12 flex min-h-0 flex-col gap-3 overflow-y-auto lg:col-span-3">
+          <MorningDrafts entityId={entityId} />
+
           <TodayChecklist
             entityId={entityId}
             failedCount={failedDispatchCount}
