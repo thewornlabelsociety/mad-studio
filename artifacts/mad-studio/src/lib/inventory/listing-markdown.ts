@@ -18,6 +18,31 @@ export function markdownFromPrices(input: {
   return { wasPrice: full, discountedAt: input.discountedAt?.trim() || null }
 }
 
+/** The shop-floor dot colour from the shop ("Yellow"), or null when the feed has none. */
+export function normalizeDotColour(value: unknown): string | null {
+  if (typeof value !== "string") return null
+  const clean = value.trim().toLowerCase()
+  if (!/^[a-z]{3,12}$/.test(clean)) return null
+  return clean.charAt(0).toUpperCase() + clean.slice(1)
+}
+
+export function readListingDotColourFromMetrics(metrics: unknown): string | null {
+  if (!metrics || typeof metrics !== "object" || Array.isArray(metrics)) return null
+  return normalizeDotColour((metrics as Record<string, unknown>).listing_dot_colour)
+}
+
+/** Sets (or clears) the dot colour on the listing metrics. */
+export function withListingDotColourMetrics(
+  metrics: Record<string, unknown>,
+  dotColour: string | null
+): Record<string, unknown> {
+  const next = { ...metrics }
+  const colour = normalizeDotColour(dotColour)
+  if (colour) next.listing_dot_colour = colour
+  else delete next.listing_dot_colour
+  return next
+}
+
 export function readListingMarkdownFromMetrics(metrics: unknown): ListingMarkdown {
   if (!metrics || typeof metrics !== "object" || Array.isArray(metrics)) {
     return { wasPrice: null, discountedAt: null }

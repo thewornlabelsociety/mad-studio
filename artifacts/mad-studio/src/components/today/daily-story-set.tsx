@@ -31,7 +31,10 @@ import { bakeStoryPng, markInStorySet, useKitStories, type KitStory } from "@/li
 import { nzDateKey, parseWebsiteHours, type WebsiteContact } from "@/lib/templates/wls-opening-hours"
 import { useBrandSetting } from "@/lib/use-brand-setting"
 import { cn } from "@/lib/utils"
-import { dotDiscountLine } from "@/lib/templates/dot-specials"
+import { dotDiscountLine, nzToday } from "@/lib/templates/dot-specials"
+import { mondayOf, shopDotSpecials } from "@/lib/templates/shop-dot-calendar"
+import type { DotSpecial } from "@/components/templates/dot-special"
+import type { WornLabelTagColorName } from "@/types/social-creative"
 
 type Props = {
   entityId: string
@@ -99,6 +102,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         discountedAt: row.discountedAt ?? null,
         storySharedAt: row.usage.storySharedAt ?? null,
         storySetAt: row.usage.storySetAt ?? null,
+        dotColour: row.dotColour ?? null,
       })),
     [eligible]
   )
@@ -110,7 +114,33 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todayKey])
   const arrivalIds = useMemo(() => pickArrivals(pieces, 10, todayStart).map((p) => p.id), [pieces, todayStart])
-  const sale = useMemo(() => pickSale(pieces, 5, todayStart), [pieces, todayStart])
+  // This week's dot specials, from the shop's own dot calendar.
+  const shopDots = useMemo(() => shopDotSpecials(nzToday()), [todayKey])
+  const weekStart = useMemo(() => {
+    // Monday 00:00 in NZ, as an instant: today's local midnight less the days since Monday.
+    const today = nzToday()
+    const days = Math.round((Date.parse(today) - Date.parse(mondayOf(today))) / 86_400_000)
+    const start = new Date(todayStart)
+    start.setDate(start.getDate() - days)
+    return start.toISOString()
+  }, [todayStart])
+  const sale = useMemo(
+    () =>
+      pickSale(pieces, 5, {
+        todayStart,
+        weekStart,
+        dots: {
+          quarter: shopDots.find((dot) => dot.percent === 25)?.colour ?? null,
+          half: shopDots.find((dot) => dot.percent === 50)?.colour ?? null,
+        },
+      }),
+    [pieces, todayStart, weekStart, shopDots]
+  )
+  const saleByDot = [...sale.quarter, ...sale.half].some((piece) => piece.dotColour)
+  const dotName = (percent: 25 | 50) => {
+    const colour = shopDots.find((dot) => dot.percent === percent)?.colour
+    return colour ? `${colour.charAt(0)}${colour.slice(1).toLowerCase()} dot` : null
+  }
   useEffect(() => {
     const ids = [...arrivalIds, ...sale.quarter.map((p) => p.id), ...sale.half.map((p) => p.id)]
     setCutoutIds((current) => (current.join() === ids.join() ? current : ids))
@@ -195,7 +225,60 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     ),
   })
 
-  const frames: Array<Frame & { section: string; dot?: 0 | 1; stale?: boolean }> = [
+  // Dot specials: this week's colours from the shop's calendar, so they're
+  // always current. One saved this week in the same colour wins (your own
+  // words); other dot specials saved this week (e.g. store stock) join them.
+  const savedDots = [
+    { slot: 0 as const, dot: firstDot as DotSpecial },
+    ...(secondDot.on ? [{ slot: 1 as const, dot: secondDot as DotSpecial }] : []),
+  ]
+  const currentSaved = savedDots.filter((saved) => !dotSpecialIsStale(saved.dot))
+  const dotSources: Array<{ id: string; dot: DotSpecial; slot: 0 | 1 | null; stale: boolean }> =
+    shopDots.length > 0
+      ? [
+          ...shopDots.map((shop) => {
+            const own = currentSaved.find((saved) => saved.dot.color === shop.colour)
+            return {
+              id: `dot-${shop.colour.toLowerCase()}`,
+              slot: own?.slot ?? null,
+              stale: false,
+              dot:
+                own?.dot ??
+                ({
+                  color: shop.colour as WornLabelTagColorName,
+                  discount: `${shop.percent}% off`,
+                  when: "This week only",
+                  line: firstDot.line,
+                  footer: firstDot.footer,
+                  setAt: nzToday(),
+                } satisfies DotSpecial),
+            }
+          }),
+          ...currentSaved
+            .filter((saved) => !shopDots.some((shop) => shop.colour === saved.dot.color))
+            .map((saved) => ({ id: `dot-${saved.slot}`, slot: saved.slot, stale: false, dot: saved.dot })),
+        ]
+      : savedDots.map((saved) => ({
+          id: `dot-${saved.slot}`,
+          slot: saved.slot,
+          stale: dotSpecialIsStale(saved.dot),
+          dot: saved.dot,
+        }))
+
+  /** Edit a dot special; one straight from the shop's calendar is saved first so it can be changed. */
+  function editDot(source: { dot: DotSpecial; slot: 0 | 1 | null }) {
+    if (source.slot != null) {
+      setEditingDot((current) => (current === source.slot ? null : source.slot))
+      return
+    }
+    const secondFree = !secondDot.on || dotSpecialIsStale(secondDot)
+    const slot: 0 | 1 = secondFree ? 1 : dotSpecialIsStale(firstDot) ? 0 : 1
+    if (slot === 0) setFirstDot({ ...firstDot, ...source.dot })
+    else setSecondDot({ ...secondDot, ...source.dot, on: true })
+    setEditingDot(slot)
+  }
+
+  const frames: Array<Frame & { section: string; dotSource?: (typeof dotSources)[number]; stale?: boolean }> = [
     ...(hours
       ? [
           {
@@ -215,18 +298,24 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         ]
       : []),
     ...arrivals.map((story) => ({ ...pieceFrame(story, "New in", false), section: "New arrivals" })),
-    ...[firstDot, ...(secondDot.on ? [secondDot] : [])].map((dot, index) => ({
-      id: `dot-${index}`,
+    ...dotSources.map((source) => ({
+      id: source.id,
       section: "Dot specials",
-      dot: index as 0 | 1,
-      stale: dotSpecialIsStale(dot),
-      label: `${dot.color.toLowerCase()} dot ${dotDiscountLine(dot.discount)}`,
+      dotSource: source,
+      stale: source.stale,
+      label: `${source.dot.color.toLowerCase()} dot ${dotDiscountLine(source.dot.discount)}`,
       render: (ref: (node: HTMLDivElement | null) => void) => (
-        <DotSpecialArt ref={ref} special={dot} background={dotBackground} brandName={entityName} aspect="story" />
+        <DotSpecialArt ref={ref} special={source.dot} background={dotBackground} brandName={entityName} aspect="story" />
       ),
     })),
-    ...quarter.map((story) => ({ ...pieceFrame(story, "Sale", true), section: "25% off" })),
-    ...half.map((story) => ({ ...pieceFrame(story, "Sale", true), section: "50% off" })),
+    ...quarter.map((story) => ({
+      ...pieceFrame(story, "Sale", true),
+      section: saleByDot && dotName(25) ? `${dotName(25)} 25% off` : "25% off",
+    })),
+    ...half.map((story) => ({
+      ...pieceFrame(story, "Sale", true),
+      section: saleByDot && dotName(50) ? `${dotName(50)} 50% off` : "50% off",
+    })),
   ]
   // An out-of-date dot special stays out until it's edited or confirmed.
   const included = frames.filter((frame) => !left.has(frame.id) && !frame.stale)
@@ -474,7 +563,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
                     </div>
                   ) : null}
                 </div>
-                {frame.dot != null ? (
+                {frame.dotSource ? (
                   <div className="flex items-center gap-1">
                     {frame.stale ? (
                       <span
@@ -489,9 +578,9 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
                     )}
                     <button
                       type="button"
-                      onClick={() => setEditingDot((current) => (current === frame.dot ? null : (frame.dot ?? null)))}
+                      onClick={() => frame.dotSource && editDot(frame.dotSource)}
                       disabled={booked != null}
-                      aria-pressed={editingDot === frame.dot}
+                      aria-pressed={frame.dotSource.slot != null && editingDot === frame.dotSource.slot}
                       title="Edit this dot special"
                       aria-label="Edit this dot special"
                       className="inline-flex size-6 items-center justify-center border border-mad-black/40 hover:border-mad-black disabled:opacity-40"
