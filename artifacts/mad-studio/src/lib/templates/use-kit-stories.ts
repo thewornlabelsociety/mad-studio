@@ -512,39 +512,92 @@ export async function downloadImages(rows: Array<{ dataUrl: string; filename: st
   }
 }
 
+/** Phones refuse a share of more than 10 files ("Permission denied"), or very large ones. */
+const MAX_SHARE_FILES = 10
+const MAX_SHARE_BYTES = 40 * 1024 * 1024
+
+/** Split files into groups the share sheet will take: up to 10, and not too big together. */
+export function shareBatches<T extends { size: number }>(files: T[]): T[][] {
+  const out: T[][] = []
+  let batch: T[] = []
+  let bytes = 0
+  for (const file of files) {
+    if (batch.length > 0 && (batch.length >= MAX_SHARE_FILES || bytes + file.size > MAX_SHARE_BYTES)) {
+      out.push(batch)
+      batch = []
+      bytes = 0
+    }
+    batch.push(file)
+    bytes += file.size
+  }
+  if (batch.length > 0) out.push(batch)
+  return out
+}
+
+function isDomError(error: unknown, name: string): boolean {
+  return error instanceof DOMException && error.name === name
+}
+
 /**
  * Open the phone's share sheet (Save Image, Save to Files › Dropbox, Instagram).
- * Phones only allow it straight after a tap, and building a Story can take
- * longer than that; then a Save button appears so the next tap opens it.
+ * More than 10 Stories go in groups of up to 10, one share sheet per group.
+ * Phones only allow a share straight after a tap, and building Stories can
+ * take longer than that; then a Save button appears so the next tap opens it.
  */
 export async function shareStoryFiles(
   files: File[],
   onShared?: () => void
 ): Promise<"shared" | "cancelled" | "waiting-for-tap"> {
+  const batches = shareBatches(files)
+  if (batches.length === 0) return "cancelled"
+
+  let next = 0
   try {
-    await navigator.share({ files })
+    await navigator.share({ files: batches[0] })
+    next = 1
+  } catch (error) {
+    if (isDomError(error, "AbortError")) return "cancelled"
+    if (!isDomError(error, "NotAllowedError")) throw error
+  }
+  if (next >= batches.length) {
     onShared?.()
     return "shared"
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return "cancelled"
-    if (!(error instanceof DOMException && error.name === "NotAllowedError")) throw error
   }
-  toast(files.length === 1 ? "Your Story is ready" : `${files.length} Stories are ready`, {
-    description: "Tap Save, then Save Image (Photos) or Save to Files (Dropbox).",
-    duration: Infinity,
-    action: {
-      label: "Save",
-      onClick: () =>
-        void navigator
-          .share({ files })
-          .then(() => onShared?.())
-          .catch((error: unknown) => {
-            if (!(error instanceof DOMException && error.name === "AbortError")) {
-              toast.error(error instanceof Error ? error.message : "Couldn't open the share sheet.")
-            }
-          }),
-    },
-  })
+
+  const promptFor = (index: number) => {
+    const batch = batches[index]
+    const many = batches.length > 1
+    toast(
+      many
+        ? `Stories ${batches.slice(0, index).reduce((sum, b) => sum + b.length, 0) + 1}–${batches
+            .slice(0, index + 1)
+            .reduce((sum, b) => sum + b.length, 0)} of ${files.length} are ready`
+        : batch.length === 1
+          ? "Your Story is ready"
+          : `${batch.length} Stories are ready`,
+      {
+        description: many
+          ? `Phones save up to 10 at a time. Tap Save, then Save Image (Photos) or Save to Files (Dropbox). Group ${index + 1} of ${batches.length}.`
+          : "Tap Save, then Save Image (Photos) or Save to Files (Dropbox).",
+        duration: Infinity,
+        action: {
+          label: many ? `Save ${index + 1} of ${batches.length}` : "Save",
+          onClick: () =>
+            void navigator
+              .share({ files: batch })
+              .then(() => {
+                if (index + 1 < batches.length) promptFor(index + 1)
+                else onShared?.()
+              })
+              .catch((error: unknown) => {
+                if (isDomError(error, "AbortError")) return
+                toast.error(error instanceof Error ? error.message : "Couldn't open the share sheet.")
+              }),
+        },
+      }
+    )
+  }
+  promptFor(next)
   return "waiting-for-tap"
 }
 

@@ -345,7 +345,7 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
       if (baked.length === 0) return
       // Phone: one share sheet with every Story. Desktop: one download each.
       const files = baked.map((row) => new File([row.blob], row.filename, { type: "image/png" }))
-      if (baked.length > 1 && onTouchDevice() && navigator.canShare?.({ files })) {
+      if (baked.length > 1 && onTouchDevice() && navigator.canShare?.({ files: [files[0]] })) {
         await shareStoryFiles(files, () => void completeActiveStep(entityId))
         return
       }

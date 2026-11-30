@@ -327,7 +327,8 @@ export function MorningStoryFeed({
         toast.success(`${written} Stories saved to ${folder.name} › ${sub}`)
         return
       }
-      if (onPhone && navigator.canShare?.({ files })) {
+      // Asked about one file: the share sheet takes them in groups of up to 10.
+      if (onPhone && files.length > 0 && navigator.canShare?.({ files: [files[0]] })) {
         await shareStoryFiles(files, () => {
           markSaved(ids)
           setSelected(new Set())
