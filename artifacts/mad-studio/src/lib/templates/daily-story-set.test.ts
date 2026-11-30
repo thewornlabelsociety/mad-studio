@@ -3,12 +3,33 @@ import test from "node:test"
 
 import { chunkFrames, groupByVibe, percentOffOf, pickArrivals, pickSale, setPostTime } from "./daily-story-set.ts"
 
-const piece = (id: string, extra: Partial<{ wasPrice: number; price: number; discountedAt: string; storySharedAt: string }> = {}) => ({
+const piece = (id: string, extra: Partial<{ wasPrice: number; price: number; discountedAt: string; storySharedAt: string; storySetAt: string }> = {}) => ({
   id,
   price: extra.price ?? 40,
   wasPrice: extra.wasPrice ?? null,
   discountedAt: extra.discountedAt ?? null,
   storySharedAt: extra.storySharedAt ?? null,
+  storySetAt: extra.storySetAt ?? null,
+})
+
+const TODAY = "2026-11-30T11:00:00.000Z"
+
+test("arrivals in an earlier day's set are left out; today's set keeps its own", () => {
+  const rows = [
+    piece("yesterday", { storySetAt: "2026-11-29T19:00:00.000Z" }),
+    piece("today", { storySetAt: "2026-11-30T19:00:00.000Z" }),
+    piece("fresh"),
+  ]
+  assert.deepEqual(pickArrivals(rows, 10, TODAY).map((r) => r.id), ["today", "fresh"])
+})
+
+test("a markdown already in a set stays out until it's marked down again", () => {
+  const rows = [
+    piece("posted", { wasPrice: 60, price: 30, discountedAt: "2026-11-20", storySetAt: "2026-11-29T19:00:00.000Z" }),
+    piece("deeper", { wasPrice: 60, price: 30, discountedAt: "2026-11-30T05:00:00.000Z", storySetAt: "2026-11-25T19:00:00.000Z" }),
+    piece("as-arrival", { wasPrice: 60, price: 30, discountedAt: "2026-11-28", storySetAt: "2026-11-10T19:00:00.000Z" }),
+  ]
+  assert.deepEqual(pickSale(rows, 5, TODAY).half.map((r) => r.id), ["deeper", "as-arrival"])
 })
 
 test("arrivals are the newest unshared pieces that aren't marked down", () => {

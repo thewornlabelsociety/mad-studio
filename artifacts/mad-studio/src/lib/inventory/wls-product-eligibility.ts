@@ -84,6 +84,8 @@ export type WlsProductSelection = {
     todayDeckDismissedAt: string | null
     /** Set when the new arrival Story was marked shared from Today. */
     storySharedAt?: string | null
+    /** Set when the piece went out in the daily Story set. */
+    storySetAt?: string | null
     publishedAt: string | null
   }
   /** Feed / manual Create — photo-led; shop link not required. */
@@ -342,6 +344,7 @@ export function evaluateWlsProductEligibility(
       todayDeckDismissedAt:
         item.copy_draft?.metadata?.today_deck_dismissed_at ?? null,
       storySharedAt: item.copy_draft?.metadata?.wls_story_shared_at ?? null,
+      storySetAt: item.copy_draft?.metadata?.wls_story_set_at ?? null,
       publishedAt: item.published_at,
     },
     feedSelectable,

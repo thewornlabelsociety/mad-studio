@@ -94,6 +94,8 @@ export type MarketingCopyDraft = {
     wls_daily_story?: unknown
     /** When this item's new arrival Story was marked shared from Today. */
     wls_story_shared_at?: string | null
+    /** When the piece last went out in the daily Story set. */
+    wls_story_set_at?: string | null
   }
 }
 
@@ -265,6 +267,7 @@ export function parseCopyDraftMetadata(
   const today_deck_dismissed_at = str("today_deck_dismissed_at")
   const studio_used_at = str("studio_used_at")
   const wls_story_shared_at = str("wls_story_shared_at")
+  const wls_story_set_at = str("wls_story_set_at")
   const canvas_text_overlay =
     record.canvas_text_overlay !== undefined
       ? record.canvas_text_overlay
@@ -293,6 +296,7 @@ export function parseCopyDraftMetadata(
     !today_deck_dismissed_at &&
     !studio_used_at &&
     !wls_story_shared_at &&
+    !wls_story_set_at &&
     canvas_text_overlay === undefined &&
     wls_daily_story === undefined
   ) {
@@ -321,6 +325,7 @@ export function parseCopyDraftMetadata(
     today_deck_dismissed_at: today_deck_dismissed_at ?? null,
     studio_used_at: studio_used_at ?? null,
     wls_story_shared_at: wls_story_shared_at ?? null,
+    wls_story_set_at: wls_story_set_at ?? null,
     wls_daily_story,
   }
 }

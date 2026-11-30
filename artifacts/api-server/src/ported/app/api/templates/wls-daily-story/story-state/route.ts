@@ -12,10 +12,12 @@ const bodySchema = z
     marketingEntityId: z.string().uuid(),
     /** true marks the Story shared from the phone; false clears it (undo). */
     shared: z.boolean().optional(),
+    /** true stamps the piece as out in today's daily Story set; false clears it (unbook). */
+    inSet: z.boolean().optional(),
     /** Background-removed PNG, kept so the item is only cut out once. */
     cutoutUrl: z.string().url().optional(),
   })
-  .refine((body) => body.shared !== undefined || body.cutoutUrl !== undefined, {
+  .refine((body) => body.shared !== undefined || body.inSet !== undefined || body.cutoutUrl !== undefined, {
     message: "Nothing to update.",
   })
 
@@ -37,7 +39,7 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid request." }, { status: 400 })
     }
-    const { entityId, marketingEntityId, shared, cutoutUrl } = parsed.data
+    const { entityId, marketingEntityId, shared, inSet, cutoutUrl } = parsed.data
     if (cutoutUrl && !/^https:\/\//i.test(cutoutUrl)) {
       return NextResponse.json({ error: "Cutout must be a public https URL." }, { status: 400 })
     }
@@ -77,6 +79,9 @@ export async function POST(request: Request) {
     const nextMetadata: Record<string, unknown> = { ...metadata }
     if (shared !== undefined) {
       nextMetadata.wls_story_shared_at = shared ? new Date().toISOString() : null
+    }
+    if (inSet !== undefined) {
+      nextMetadata.wls_story_set_at = inSet ? new Date().toISOString() : null
     }
     if (cutoutUrl) nextMetadata.cutout_url = cutoutUrl
     const sharedAt =
