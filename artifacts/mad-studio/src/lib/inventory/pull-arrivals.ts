@@ -22,7 +22,7 @@ import {
 } from "@/lib/inventory/reconcile-arrival"
 import type { BrandIdentity } from "@/lib/entities/dna-schema"
 import { parsePrice } from "@/lib/inventory/types"
-import { markdownFromPrices, type ListingMarkdown } from "@/lib/inventory/listing-markdown"
+import { markdownFromPrices, normalizeDotColour, type ListingMarkdown } from "@/lib/inventory/listing-markdown"
 import { listingGenderField } from "@/lib/inventory/listing-garment"
 import { metaGraphBase } from "@/lib/social/types"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -44,6 +44,8 @@ export type PulledArrival = {
   gender?: string | null
   /** Shop markdown: full price and when it was discounted (Worn Label feeds). */
   markdown?: ListingMarkdown
+  /** Shop-floor dot colour ("Yellow"); null when the feed has none for this piece. */
+  dotColour?: string | null
   availability: ListingAvailability
   listing_url: string | null
 }
@@ -419,6 +421,7 @@ function parseWornLabelListings(payload: unknown): PulledArrival[] {
           salePrice: numberField(record, "salePrice", "discountedPrice"),
           discountedAt: stringField(record, "discountedAt"),
         }),
+        dotColour: normalizeDotColour(stringField(record, "dotColour", "colorCode", "color_code")),
         availability: classifyWornLabelAvailability(record),
         listing_url:
           listingUrlFromRecord(record) ?? wornLabelProductUrl(record),
@@ -481,6 +484,7 @@ function parseWornLabelItems(payload: unknown): PulledArrival[] {
           salePrice: numberField(record, "discountedPrice"),
           discountedAt: stringField(record, "discountedAt"),
         }),
+        dotColour: normalizeDotColour(stringField(record, "dotColour", "colorCode", "color_code")),
         availability: classifyWornLabelAvailability(record),
         listing_url: listingUrlFromRecord(record),
       })

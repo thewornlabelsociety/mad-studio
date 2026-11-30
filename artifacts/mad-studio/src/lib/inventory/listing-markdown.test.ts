@@ -54,3 +54,16 @@ test("a markdown that ends is cleared on the next sync", () => {
   })
   assert.deepEqual(readListingMarkdownFromMetrics(patch.metrics), { wasPrice: null, discountedAt: null })
 })
+
+test("dot colour from the shop is tidied, kept and cleared", async () => {
+  const { normalizeDotColour, readListingDotColourFromMetrics, withListingDotColourMetrics } = await import(
+    "./listing-markdown.ts"
+  )
+  assert.equal(normalizeDotColour(" yellow "), "Yellow")
+  assert.equal(normalizeDotColour("ORANGE"), "Orange")
+  assert.equal(normalizeDotColour(""), null)
+  assert.equal(normalizeDotColour(42), null)
+  const withDot = withListingDotColourMetrics({ views: 1 }, "pink")
+  assert.equal(readListingDotColourFromMetrics(withDot), "Pink")
+  assert.deepEqual(withListingDotColourMetrics(withDot, null), { views: 1 })
+})

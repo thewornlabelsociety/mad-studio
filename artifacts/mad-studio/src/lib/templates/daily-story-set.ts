@@ -50,27 +50,59 @@ export function groupByVibe<T>(items: T[], vibeOf: (item: T) => string | null | 
   return [...groups.values()].flat()
 }
 
+export type SaleOptions = {
+  /** ISO start of today: today's own set keeps its pieces. */
+  todayStart?: string | null
+  /** This week's dot specials, e.g. { quarter: "Yellow", half: "Orange" }. */
+  dots?: { quarter: string | null; half: string | null } | null
+  /** ISO start of this dot week (Monday): a piece can go out once per week. */
+  weekStart?: string | null
+}
+
 /**
- * Up to `perBucket` marked-down pieces at about 25% off and about 50% off,
- * newest markdowns first. "About" allows for prices rounded in the shop:
- * 15–37% counts as 25% off, 38–65% as 50% off. A piece already in an
- * earlier set at this markdown is left out; a newer markdown brings it back.
+ * Up to `perBucket` marked-down pieces for the 25% off and 50% off frames.
+ *
+ * When the pieces carry their dot colour, the buckets are this week's dot
+ * specials: the 25% colour and the 50% colour. Otherwise they go by the price:
+ * 15–37% off counts as 25%, 38–65% as 50%.
+ *
+ * Each day shows the next pieces: ones not yet in a set (this week, or since
+ * their markdown) come first, then the ones out longest ago, so the set
+ * stays full but keeps changing.
  */
-export function pickSale<T extends SetPiece>(
+export function pickSale<T extends SetPiece & { dotColour?: string | null }>(
   rows: T[],
   perBucket = 5,
-  todayStart: string | null = null
+  options: SaleOptions = {}
 ): { quarter: T[]; half: T[] } {
-  const marked = rows
-    .filter((row) => row.wasPrice != null && row.price != null)
-    // Each markdown goes out once: skip pieces already in a set since they were marked down.
-    .filter((row) => !(inEarlierSet(row, todayStart) && row.storySetAt! >= (row.discountedAt ?? "")))
-    .sort((a, b) => (b.discountedAt ?? "").localeCompare(a.discountedAt ?? ""))
+  const { todayStart = null, dots = null, weekStart = null } = options
+  const marked = rows.filter((row) => row.wasPrice != null && row.price != null)
+  const byDot = Boolean(dots && (dots.quarter || dots.half) && marked.some((row) => row.dotColour))
+  const same = (a: string | null | undefined, b: string | null | undefined) =>
+    Boolean(a && b && a.toLowerCase() === b.toLowerCase())
   const off = (row: T) => percentOffOf(row.wasPrice!, row.price!)
-  return {
-    quarter: marked.filter((row) => off(row) >= 15 && off(row) <= 37).slice(0, perBucket),
-    half: marked.filter((row) => off(row) >= 38 && off(row) <= 65).slice(0, perBucket),
+
+  const quarterPool = byDot
+    ? marked.filter((row) => same(row.dotColour, dots!.quarter))
+    : marked.filter((row) => off(row) >= 15 && off(row) <= 37)
+  const halfPool = byDot
+    ? marked.filter((row) => same(row.dotColour, dots!.half))
+    : marked.filter((row) => off(row) >= 38 && off(row) <= 65)
+
+  // Already out at this price: this dot week, or since the markdown.
+  const usedAtThisPrice = (row: T) =>
+    inEarlierSet(row, todayStart) && row.storySetAt! >= (byDot ? (weekStart ?? "") : (row.discountedAt ?? ""))
+
+  const choose = (pool: T[]) => {
+    const fresh = pool
+      .filter((row) => !usedAtThisPrice(row))
+      .sort((a, b) => (b.discountedAt ?? "").localeCompare(a.discountedAt ?? ""))
+    const again = pool
+      .filter((row) => usedAtThisPrice(row))
+      .sort((a, b) => (a.storySetAt ?? "").localeCompare(b.storySetAt ?? ""))
+    return [...fresh, ...again].slice(0, perBucket)
   }
+  return { quarter: choose(quarterPool), half: choose(halfPool) }
 }
 
 /** Instagram takes up to 10 Story frames per post, so a long set goes up in batches. */

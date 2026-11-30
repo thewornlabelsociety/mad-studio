@@ -23,13 +23,37 @@ test("arrivals in an earlier day's set are left out; today's set keeps its own",
   assert.deepEqual(pickArrivals(rows, 10, TODAY).map((r) => r.id), ["today", "fresh"])
 })
 
-test("a markdown already in a set stays out until it's marked down again", () => {
+test("a markdown already in a set goes to the back until it's marked down again", () => {
   const rows = [
     piece("posted", { wasPrice: 60, price: 30, discountedAt: "2026-11-20", storySetAt: "2026-11-29T19:00:00.000Z" }),
     piece("deeper", { wasPrice: 60, price: 30, discountedAt: "2026-11-30T05:00:00.000Z", storySetAt: "2026-11-25T19:00:00.000Z" }),
     piece("as-arrival", { wasPrice: 60, price: 30, discountedAt: "2026-11-28", storySetAt: "2026-11-10T19:00:00.000Z" }),
   ]
-  assert.deepEqual(pickSale(rows, 5, TODAY).half.map((r) => r.id), ["deeper", "as-arrival"])
+  assert.deepEqual(pickSale(rows, 5, { todayStart: TODAY }).half.map((r) => r.id), ["deeper", "as-arrival", "posted"])
+  assert.deepEqual(pickSale(rows, 2, { todayStart: TODAY }).half.map((r) => r.id), ["deeper", "as-arrival"])
+})
+
+test("with dot colours, sale is this week's dot specials and moves on each day", () => {
+  const dot = (id: string, dotColour: string, storySetAt?: string) => ({
+    ...piece(id, { wasPrice: 40, price: 20, ...(storySetAt ? { storySetAt } : {}) }),
+    dotColour,
+  })
+  const rows = [
+    dot("y1", "Yellow", "2026-11-30T19:00:00.000Z"),
+    dot("y2", "Yellow"),
+    dot("y3", "Yellow"),
+    dot("o1", "Orange", "2026-11-25T19:00:00.000Z"),
+    dot("o2", "Orange"),
+    dot("old", "Green"),
+  ]
+  const picked = pickSale(rows, 2, {
+    todayStart: "2026-12-01T11:00:00.000Z",
+    weekStart: "2026-11-29T11:00:00.000Z",
+    dots: { quarter: "Yellow", half: "Orange" },
+  })
+  // y1 went out yesterday so goes to the back; o1 went out last week, so it's fresh at 50%.
+  assert.deepEqual(picked.quarter.map((r) => r.id), ["y2", "y3"])
+  assert.deepEqual(picked.half.map((r) => r.id), ["o1", "o2"])
 })
 
 test("arrivals are the newest unshared pieces that aren't marked down", () => {
