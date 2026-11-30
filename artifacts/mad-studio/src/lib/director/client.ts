@@ -45,11 +45,15 @@ export type DraftsResponse = {
   pieces: Record<string, { title: string; image: string | null }>
 }
 
+export type ThemeStats = { used: number; reach: number; saves: number; clicks: number; avgReach: number | null }
+
 export type ThemesResponse = {
   themes: DirectorTheme[]
   facts: string[]
   factsAreDefault: boolean
   dailyCount: number
+  /** By theme id: drafts used in the last 90 days and how their pieces did. */
+  stats?: Record<string, ThemeStats>
 }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {

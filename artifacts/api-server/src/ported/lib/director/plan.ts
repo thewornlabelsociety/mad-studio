@@ -10,7 +10,7 @@ import { z } from "zod"
 import { recordOrchestratedCall } from "@/lib/ai/metering"
 import { generateObjectWithFallback } from "@/lib/ai/orchestrator"
 
-import { buildBrief, briefToText, type Brief } from "./brief.ts"
+import { buildBrief, briefToText, engagementScore, type Brief } from "./brief.ts"
 import { brandKindOf, defaultThemesFor, type ThemeFormat, type ThemeGoal } from "./defaults.ts"
 import { dueThemes, nzDateKey, nzLocalToUtc, pickSlots, type ScheduledTheme } from "./schedule.ts"
 
@@ -101,6 +101,8 @@ function systemPrompt(brief: Brief): string {
     "Only feature pieces by the exact ids listed under 'Pieces available'. Use each piece once across all drafts.",
     "Match each piece to the theme: sale themes use pieces with a 'was' price or this week's dots; a vibe edit uses one vibe; designer drops use known designer labels.",
     "Don't repeat an angle from the last 30 days. Tie in the season or a coming date when it fits naturally.",
+    "Lean into what the best-performing posts have in common (the kind of piece, the angle, the vibe) and steer away from the weakest.",
+    "Think about the grid: vary the look across the day's drafts so the feed doesn't show three of the same thing in a row.",
     "Captions: under 450 characters, line breaks allowed, hashtags go in the hashtags list only.",
     "Hashtags: lowercase, no #, specific to NZ and the post, at most 8.",
   ].join("\n")
@@ -307,6 +309,43 @@ export async function setDraftStatus(supabase: SupabaseClient, draftId: string, 
     await supabase.from("content_themes").update({ last_posted_at: now.toISOString(), updated_at: now.toISOString() }).eq("id", draft.theme_id)
   }
   return draft
+}
+
+export type ThemeStats = { used: number; reach: number; saves: number; clicks: number; avgReach: number | null }
+
+/** How each theme's posts have done in the last 90 days, from the pieces they featured. */
+export async function themeStats(supabase: SupabaseClient, entityId: string, now: Date = new Date()): Promise<Record<string, ThemeStats>> {
+  const since = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString()
+  const { data: drafts } = await supabase
+    .from("director_drafts")
+    .select("theme_id, item_ids, created_at")
+    .eq("entity_id", entityId)
+    .eq("status", "approved")
+    .gte("created_at", since)
+  const rows = (drafts ?? []) as Array<{ theme_id: string | null; item_ids: string[]; created_at: string }>
+  const ids = [...new Set(rows.flatMap((d) => d.item_ids ?? []))]
+  const metricsById = new Map<string, { metrics: unknown; published_at: string | null }>()
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await supabase.from("marketing_entities").select("id, metrics, published_at").in("id", ids.slice(i, i + 200))
+    for (const r of data ?? []) metricsById.set(r.id as string, { metrics: r.metrics, published_at: r.published_at as string | null })
+  }
+  const out: Record<string, ThemeStats> = {}
+  for (const d of rows) {
+    if (!d.theme_id) continue
+    const s = (out[d.theme_id] ??= { used: 0, reach: 0, saves: 0, clicks: 0, avgReach: null })
+    s.used += 1
+    for (const id of d.item_ids ?? []) {
+      const m = metricsById.get(id)
+      // Only count numbers from after the draft was used.
+      if (!m?.published_at || m.published_at < d.created_at) continue
+      const e = engagementScore(m.metrics)
+      s.reach += e.reach
+      s.saves += e.saved
+      s.clicks += e.clicks
+    }
+  }
+  for (const s of Object.values(out)) s.avgReach = s.used > 0 && s.reach > 0 ? Math.round(s.reach / s.used) : null
+  return out
 }
 
 export function todayKey(now: Date = new Date()): string {

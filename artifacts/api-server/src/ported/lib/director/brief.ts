@@ -52,6 +52,8 @@ export type Brief = {
   recentPosts: BriefPost[]
   keyDates: KeyDate[]
   lessons: string[]
+  /** Published pieces from the last 60 days, best first, with their numbers. */
+  performance: { best: string[]; weakest: string[] }
 }
 
 type Json = Record<string, unknown>
@@ -89,7 +91,7 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
   const [stockRes, usedDraftsRes, usedPostsRes, postsRes, lessonsRes] = await Promise.all([
     supabase
       .from("marketing_entities")
-      .select("id, title, brand, price, images, metrics, website_item_id, status, created_at")
+      .select("id, title, brand, price, images, metrics, website_item_id, status, created_at, published_at")
       .eq("entity_id", entityId)
       .order("created_at", { ascending: false })
       .limit(600),
@@ -128,7 +130,7 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
 
   const rows = (stockRes.data ?? []) as Array<{
     id: string; title: string; brand: string | null; price: number | string | null; images: string[] | null
-    metrics: unknown; website_item_id: string | null; status: string; created_at: string
+    metrics: unknown; website_item_id: string | null; status: string; created_at: string; published_at: string | null
   }>
   const pieces: BriefPiece[] = rows
     .filter((r) => {
@@ -171,6 +173,8 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
     .filter(Boolean)
     .slice(0, 8)
 
+  const performance = rankPerformance(rows, now)
+
   const ownFacts = strs(identity.director_facts)
   const nzNow = nzDateKey(now)
   return {
@@ -197,6 +201,35 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
     recentPosts,
     keyDates: upcomingKeyDates(now, 28),
     lessons,
+    performance,
+  }
+}
+
+/** A post's score: saves and clicks count for more than a passing view. */
+export function engagementScore(metrics: unknown): { score: number; reach: number; saved: number; clicks: number; likes: number } {
+  const m = obj(metrics)
+  const reach = num(m.reach) ?? 0
+  const saved = num(m.saved) ?? 0
+  const clicks = num(m.clicks) ?? 0
+  const likes = num(m.likes) ?? num(m.like_count) ?? 0
+  return { score: reach + likes * 3 + saved * 10 + clicks * 15, reach, saved, clicks, likes }
+}
+
+function rankPerformance(
+  rows: Array<{ title: string; brand: string | null; metrics: unknown; published_at: string | null }>,
+  now: Date
+): { best: string[]; weakest: string[] } {
+  const since = now.getTime() - REUSE_WINDOW_DAYS * DAY_MS
+  const scored = rows
+    .filter((r) => r.published_at && Date.parse(r.published_at) >= since)
+    .map((r) => ({ r, e: engagementScore(r.metrics) }))
+    .filter((x) => x.e.reach > 0)
+    .sort((a, b) => b.e.score - a.e.score)
+  const line = ({ r, e }: (typeof scored)[number]) =>
+    `${r.title}${r.brand ? ` (${r.brand})` : ""}: reach ${e.reach}, saves ${e.saved}, clicks ${e.clicks}, posted ${nzDateKey(new Date(r.published_at!))}`
+  return {
+    best: scored.slice(0, 5).map(line),
+    weakest: scored.length >= 8 ? scored.slice(-3).map(line) : [],
   }
 }
 
@@ -244,6 +277,10 @@ export function briefToText(b: Brief): string {
     list(b.recentPosts.map((p) => `${p.date} ${p.channel}: ${p.what}`)),
     "",
     "## What has worked",
-    list(b.lessons, "(no results yet)"),
+    list(b.lessons, "(no campaign notes yet)"),
+    "",
+    "## Best performing posts, last 60 days (do more like these: same kind of piece, angle, vibe)",
+    list(b.performance.best, "(no numbers yet)"),
+    b.performance.weakest.length ? `\n## Weakest (avoid repeating these angles)\n${list(b.performance.weakest)}` : "",
   ].filter((line): line is string => typeof line === "string").join("\n")
 }

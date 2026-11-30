@@ -3,7 +3,7 @@ import { z } from "zod"
 
 import { directorClient, errorMessage } from "@/lib/director/access"
 import { brandKindOf, defaultFactsFor } from "@/lib/director/defaults"
-import { ensureThemes } from "@/lib/director/plan"
+import { ensureThemes, themeStats } from "@/lib/director/plan"
 
 export const runtime = "nodejs"
 
@@ -28,8 +28,11 @@ export async function GET(request: Request) {
   if (!access.ok) return HttpResponse.json({ error: access.error }, { status: access.status })
   try {
     const themes = await ensureThemes(access.supabase, entityId)
-    const { facts, factsAreDefault, dailyCount } = await settings(access, entityId)
-    return HttpResponse.json({ themes, facts, factsAreDefault, dailyCount })
+    const [{ facts, factsAreDefault, dailyCount }, stats] = await Promise.all([
+      settings(access, entityId),
+      themeStats(access.supabase, entityId).catch(() => ({})),
+    ])
+    return HttpResponse.json({ themes, facts, factsAreDefault, dailyCount, stats })
   } catch (error) {
     return HttpResponse.json({ error: errorMessage(error, "Couldn't load themes.") }, { status: 500 })
   }

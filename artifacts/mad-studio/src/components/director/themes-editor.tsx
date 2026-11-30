@@ -11,6 +11,7 @@ import {
   type Autopilot,
   type DirectorTheme,
   type ThemeGoal,
+  type ThemeStats,
   type ThemesResponse,
 } from "@/lib/director/client"
 import { cn } from "@/lib/utils"
@@ -45,6 +46,7 @@ export function ThemesEditor({ entityId, entityName }: { entityId: string; entit
   const [themes, setThemes] = useState<DirectorTheme[]>([])
   const [facts, setFacts] = useState<string[]>([])
   const [dailyCount, setDailyCount] = useState(3)
+  const [stats, setStats] = useState<Record<string, ThemeStats>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -56,6 +58,7 @@ export function ThemesEditor({ entityId, entityName }: { entityId: string; entit
         setThemes(r.themes)
         setFacts(r.facts)
         setDailyCount(r.dailyCount)
+        setStats(r.stats ?? {})
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Couldn't load themes."))
   }, [entityId])
@@ -146,7 +149,7 @@ export function ThemesEditor({ entityId, entityName }: { entityId: string; entit
               <h2 className="font-typewriter text-sm font-bold tracking-wider uppercase">{GOAL_LABEL[goal]}</h2>
               <ul className="divide-y divide-neutral-200 border-2 border-mad-black bg-mad-white shadow-keycap-sm">
                 {list.map((t) => (
-                  <ThemeRow key={t.id} theme={t} onChange={(patch) => update(t.id, patch)} />
+                  <ThemeRow key={t.id} theme={t} stats={stats[t.id]} onChange={(patch) => update(t.id, patch)} />
                 ))}
               </ul>
             </section>
@@ -194,7 +197,23 @@ export function ThemesEditor({ entityId, entityName }: { entityId: string; entit
   )
 }
 
-function ThemeRow({ theme, onChange }: { theme: DirectorTheme; onChange: (patch: Partial<DirectorTheme>) => void }) {
+function statsLine(s: ThemeStats | undefined): string | null {
+  if (!s || s.used === 0) return null
+  const used = `Used ${s.used} time${s.used === 1 ? "" : "s"} in 90 days`
+  if (s.avgReach == null) return `${used}, no numbers yet`
+  return `${used}: about ${s.avgReach.toLocaleString("en-NZ")} reach a post, ${s.saves} saves, ${s.clicks} clicks`
+}
+
+function ThemeRow({
+  theme,
+  stats,
+  onChange,
+}: {
+  theme: DirectorTheme
+  stats?: ThemeStats
+  onChange: (patch: Partial<DirectorTheme>) => void
+}) {
+  const results = statsLine(stats)
   const off = !theme.enabled || theme.every_days === 0
   return (
     <li className={cn("grid gap-3 px-3 py-3 md:grid-cols-[1fr_auto]", off && "bg-neutral-50")}>
@@ -207,7 +226,10 @@ function ThemeRow({ theme, onChange }: { theme: DirectorTheme; onChange: (patch:
           <span className="text-[0.7rem] text-neutral-500 capitalize">{theme.format}</span>
         </div>
         <p className="mt-0.5 text-xs text-neutral-600">{theme.about}</p>
-        <p className="mt-0.5 text-[0.7rem] text-neutral-400">{lastPosted(theme.last_posted_at)}</p>
+        <p className="mt-0.5 text-[0.7rem] text-neutral-400">
+          {lastPosted(theme.last_posted_at)}
+          {results ? <span className="text-neutral-600"> · {results}</span> : null}
+        </p>
       </div>
 
       <div className={cn("flex flex-wrap items-center gap-2 text-xs", off && "opacity-60")}>
