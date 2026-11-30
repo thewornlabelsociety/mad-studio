@@ -84,6 +84,17 @@ export function useStoryCardStyle(entityId: string) {
   return [merged, setStyle] as const
 }
 
+/** Top right on Today's Stories, in place of the brand wordmark. */
+export const TODAY_STORY_CORNER = "Instore and online"
+
+/**
+ * Today's Stories never show a price or the old price (and so no rule above
+ * them); sale pieces keep the % off dot.
+ */
+export function withoutPrices(style: StoryCardStyle): StoryCardStyle {
+  return { ...style, fields: { ...style.fields, price: false, was: false } }
+}
+
 /** The kind of piece from its shop title: "Formal Dress Karen Millen in Brown" gives "Formal Dress". */
 export function pieceType(title: string, brand: string | null): string | null {
   let text = title

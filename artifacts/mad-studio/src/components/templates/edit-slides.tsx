@@ -64,10 +64,12 @@ export const EditItemSlide = forwardRef<
     showWordmark?: boolean
     /** A word dot top right, e.g. NEW IN, where no % off dot sits. */
     badgeLabel?: string | null
+    /** Words top right in place of the brand wordmark, e.g. INSTORE AND ONLINE. */
+    cornerLabel?: string | null
     className?: string
   }
 >(function EditItemSlide(
-  { background, brandName, editLabel, eyebrow = null, heading = null, editorial = false, align = "center", imageUrl, designer, categoryLabel = null, vibeLabel = null, sizeLabel, fabricLabel = null, pillAlign = "right", pillFill = "outline", pillShape = "round", priceLabel, wasLabel = null, story = false, subject = NO_ADJUST, onSubjectChange, subjectSelected = false, onSubjectSelect, showLinkGuide = false, percentOff = null, dotColour = null, showWordmark = true, badgeLabel = null, className },
+  { background, brandName, editLabel, eyebrow = null, heading = null, editorial = false, align = "center", imageUrl, designer, categoryLabel = null, vibeLabel = null, sizeLabel, fabricLabel = null, pillAlign = "right", pillFill = "outline", pillShape = "round", priceLabel, wasLabel = null, story = false, subject = NO_ADJUST, onSubjectChange, subjectSelected = false, onSubjectSelect, showLinkGuide = false, percentOff = null, dotColour = null, showWordmark = true, badgeLabel = null, cornerLabel = null, className },
   ref
 ) {
   const ink = background.text_color
@@ -109,7 +111,13 @@ export const EditItemSlide = forwardRef<
       <div style={{ position: "absolute", left: "7cqw", right: "7cqw", top: `${top}cqw` }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "4cqw" }}>
           <p style={{ ...caps, fontSize: "2.4cqw", letterSpacing: "0.34em", lineHeight: 1.4, color: accent }}>{editLabel}</p>
-          {showWordmark ? <Wordmark brandName={brandName} accent={accent} size={2.6} /> : null}
+          {cornerLabel?.trim() ? (
+            <p style={{ ...caps, fontWeight: 600, fontSize: "2.4cqw", letterSpacing: "0.28em", lineHeight: 1.4, textAlign: "right" }}>
+              {cornerLabel.trim()}
+            </p>
+          ) : showWordmark ? (
+            <Wordmark brandName={brandName} accent={accent} size={2.6} />
+          ) : null}
         </div>
         <span style={{ display: "block", height: "0.25cqw", background: ink, opacity: 0.5, marginTop: "2.4cqw" }} />
         {heading?.trim() ? (

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { dotDiscountLine, dotDiscountWording, parseDotDiscount, specialPrice } from "./dot-specials.ts"
+import { dotDiscountLine, dotDiscountWording, dotSpecialIsStale, nzToday, parseDotDiscount, specialPrice } from "./dot-specials.ts"
 
 test("reads percentages, half price and dollars off", () => {
   assert.deepEqual(parseDotDiscount("25% off"), { kind: "percent", value: 25 })
@@ -30,4 +30,20 @@ test("percentage dot specials read up to", () => {
   assert.equal(dotDiscountLine("Up to 25% off"), "Up to 25% off")
   assert.equal(dotDiscountLine("$10 off"), "$10 off")
   assert.equal(dotDiscountLine(""), "")
+})
+
+test("a dot special goes out of date after its window", () => {
+  // Never stamped (saved before dates were kept): checked once.
+  assert.equal(dotSpecialIsStale({ when: "This week only" }, "2026-11-30"), true)
+  assert.equal(dotSpecialIsStale({ when: "This week only", setAt: "2026-11-24" }, "2026-11-30"), false)
+  assert.equal(dotSpecialIsStale({ when: "This week only", setAt: "2026-11-23" }, "2026-11-30"), true)
+  assert.equal(dotSpecialIsStale({ when: "This weekend only", setAt: "2026-11-27" }, "2026-11-30"), false)
+  assert.equal(dotSpecialIsStale({ when: "This weekend only", setAt: "2026-11-26" }, "2026-11-30"), true)
+  assert.equal(dotSpecialIsStale({ when: "Today only", setAt: "2026-11-30" }, "2026-11-30"), false)
+  assert.equal(dotSpecialIsStale({ when: "Today only", setAt: "2026-11-29" }, "2026-11-30"), true)
+})
+
+test("NZ date rolls over at NZ midnight", () => {
+  assert.equal(nzToday(new Date("2026-11-29T10:59:00Z")), "2026-11-29")
+  assert.equal(nzToday(new Date("2026-11-29T11:00:00Z")), "2026-11-30")
 })

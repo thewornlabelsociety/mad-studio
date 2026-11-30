@@ -45,6 +45,8 @@ type Props = {
   percentOff?: number | null
   /** The dot's colour, for a dot special. */
   dotColour?: { hex: string; text: string } | null
+  /** Words top right in place of the brand wordmark, e.g. INSTORE AND ONLINE. */
+  cornerLabel?: string | null
   className?: string
 }
 
@@ -76,6 +78,7 @@ export const KitStoryCanvas = forwardRef<HTMLDivElement, Props>(function KitStor
     story = true,
     percentOff = null,
     dotColour = null,
+    cornerLabel = null,
     className,
   },
   ref
@@ -92,6 +95,7 @@ export const KitStoryCanvas = forwardRef<HTMLDivElement, Props>(function KitStor
       editLabel={show.tag && !tagAsDot ? (tag ?? "") : ""}
       badgeLabel={show.tag && tagAsDot ? tag : null}
       showWordmark={show.logo}
+      cornerLabel={show.logo ? cornerLabel : null}
       eyebrow={show.number ? eyebrow : null}
       align={cardStyle.align}
       imageUrl={imageUrl}
