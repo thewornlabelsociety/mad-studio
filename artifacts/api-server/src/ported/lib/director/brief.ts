@@ -1,0 +1,249 @@
+/**
+ * The briefing every creative-director step reads: who the brand is, what it
+ * has to work with today, what it has posted lately, what's due, what's coming
+ * up, the facts it must get right, and what has worked. One briefing, so every
+ * draft, rewrite and new idea is consistent and doesn't repeat itself.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js"
+
+import { brandKindOf, defaultFactsFor, type BrandKind } from "./defaults.ts"
+import { nzDateKey, nzSeason, upcomingKeyDates, type KeyDate } from "./schedule.ts"
+
+const DAY_MS = 24 * 60 * 60 * 1000
+/** A photo or piece isn't reused within this many days. */
+export const REUSE_WINDOW_DAYS = 60
+const MAX_CANDIDATES = 40
+
+export type BriefPiece = {
+  id: string
+  title: string
+  brand: string | null
+  price: number | null
+  wasPrice: number | null
+  vibe: string | null
+  category: string | null
+  size: string | null
+  dotColour: string | null
+  image: string
+  addedDaysAgo: number | null
+}
+
+export type BriefPost = { date: string; what: string; channel: string }
+
+export type Brief = {
+  entityId: string
+  name: string
+  kind: BrandKind
+  industry: string
+  today: string
+  weekday: string
+  season: string
+  tone: string
+  tagline: string
+  mission: string
+  visualVibe: string
+  vibes: string[]
+  forbiddenWords: string[]
+  audiences: string[]
+  localContext: string[]
+  wants: string[]
+  facts: string[]
+  pieces: BriefPiece[]
+  recentPosts: BriefPost[]
+  keyDates: KeyDate[]
+  lessons: string[]
+}
+
+type Json = Record<string, unknown>
+const obj = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {})
+const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "")
+const strs = (v: unknown): string[] =>
+  Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x.trim() : str(obj(x).label) || str(obj(x).name))).filter(Boolean) : []
+const num = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN
+  return Number.isFinite(n) ? n : null
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+/** Newest first: higher numeric website ids are newer, then creation time. */
+function newestFirst(a: { website_item_id: string | null; created_at: string }, b: { website_item_id: string | null; created_at: string }): number {
+  const an = Number(a.website_item_id), bn = Number(b.website_item_id)
+  if (Number.isFinite(an) && Number.isFinite(bn) && an !== bn) return bn - an
+  return b.created_at.localeCompare(a.created_at)
+}
+
+export async function buildBrief(supabase: SupabaseClient, entityId: string, now: Date = new Date()): Promise<Brief> {
+  const { data: entity, error } = await supabase
+    .from("entities")
+    .select("id, name, industry, brand_identity, audience_segments, local_context")
+    .eq("id", entityId)
+    .single()
+  if (error || !entity) throw new Error(error?.message ?? "Brand not found.")
+
+  const identity = obj(entity.brand_identity)
+  const kind = brandKindOf({ name: entity.name, industry: entity.industry })
+  const since = new Date(now.getTime() - REUSE_WINDOW_DAYS * DAY_MS).toISOString()
+  const recentSince = new Date(now.getTime() - 30 * DAY_MS).toISOString()
+
+  const [stockRes, usedDraftsRes, usedPostsRes, postsRes, lessonsRes] = await Promise.all([
+    supabase
+      .from("marketing_entities")
+      .select("id, title, brand, price, images, metrics, website_item_id, status, created_at")
+      .eq("entity_id", entityId)
+      .order("created_at", { ascending: false })
+      .limit(600),
+    supabase
+      .from("director_drafts")
+      .select("item_ids")
+      .eq("entity_id", entityId)
+      .in("status", ["ready", "approved"])
+      .gte("created_at", since),
+    supabase
+      .from("scheduled_posts")
+      .select("marketing_entity_id")
+      .eq("entity_id", entityId)
+      .neq("status", "cancelled")
+      .gte("scheduled_time", since),
+    supabase
+      .from("scheduled_posts")
+      .select("scheduled_time, platform, payload, caption, status")
+      .eq("entity_id", entityId)
+      .in("status", ["published", "scheduled"])
+      .gte("scheduled_time", recentSince)
+      .order("scheduled_time", { ascending: false })
+      .limit(40),
+    supabase
+      .from("campaigns")
+      .select("title, ai_takeaway, what_worked, what_didnt_work")
+      .eq("entity_id", entityId)
+      .or("ai_takeaway.not.is.null,what_worked.not.is.null")
+      .order("updated_at", { ascending: false })
+      .limit(6),
+  ])
+
+  const used = new Set<string>()
+  for (const row of usedDraftsRes.data ?? []) for (const id of (row.item_ids as string[] | null) ?? []) used.add(id)
+  for (const row of usedPostsRes.data ?? []) if (row.marketing_entity_id) used.add(row.marketing_entity_id as string)
+
+  const rows = (stockRes.data ?? []) as Array<{
+    id: string; title: string; brand: string | null; price: number | string | null; images: string[] | null
+    metrics: unknown; website_item_id: string | null; status: string; created_at: string
+  }>
+  const pieces: BriefPiece[] = rows
+    .filter((r) => {
+      const m = obj(r.metrics)
+      const availability = str(m.listing_availability)
+      const image = (r.images ?? []).find((u) => typeof u === "string" && u.trim())
+      if (!image || used.has(r.id)) return false
+      // Website stock: only what the shop says is for sale right now.
+      if (r.website_item_id) return availability === "available"
+      return availability !== "unavailable" && availability !== "sold"
+    })
+    .sort(newestFirst)
+    .slice(0, MAX_CANDIDATES)
+    .map((r) => {
+      const m = obj(r.metrics)
+      const added = Date.parse(r.created_at)
+      return {
+        id: r.id,
+        title: r.title,
+        brand: r.brand,
+        price: num(r.price),
+        wasPrice: num(m.listing_was_price),
+        vibe: str(m.listing_vibe) || null,
+        category: str(m.listing_category) || null,
+        size: str(m.listing_size) || null,
+        dotColour: str(m.listing_dot_colour) || null,
+        image: (r.images ?? []).find((u) => typeof u === "string" && u.trim()) as string,
+        addedDaysAgo: Number.isFinite(added) ? Math.floor((now.getTime() - added) / DAY_MS) : null,
+      }
+    })
+
+  const recentPosts: BriefPost[] = (postsRes.data ?? []).map((p) => {
+    const payload = obj(p.payload)
+    const what = str(payload.title) || str(payload.draft_kind) || str(p.caption).slice(0, 80) || "post"
+    return { date: nzDateKey(new Date(p.scheduled_time as string)), what, channel: String(p.platform) }
+  })
+
+  const lessons = (lessonsRes.data ?? [])
+    .flatMap((c) => [str(c.ai_takeaway), str(c.what_worked) && `Worked: ${str(c.what_worked)}`, str(c.what_didnt_work) && `Didn't work: ${str(c.what_didnt_work)}`])
+    .filter(Boolean)
+    .slice(0, 8)
+
+  const ownFacts = strs(identity.director_facts)
+  const nzNow = nzDateKey(now)
+  return {
+    entityId,
+    name: entity.name,
+    kind,
+    industry: str(entity.industry),
+    today: nzNow,
+    weekday: WEEKDAYS[new Date(`${nzNow}T12:00:00Z`).getUTCDay()],
+    season: nzSeason(now),
+    tone: str(identity.tone),
+    tagline: str(identity.tagline),
+    mission: str(identity.core_mission),
+    visualVibe: str(identity.visual_vibe),
+    vibes: strs(identity.vibes),
+    forbiddenWords: strs(identity.forbidden_words),
+    audiences: (Array.isArray(entity.audience_segments) ? entity.audience_segments : [])
+      .map((s: unknown) => { const o = obj(s); return [str(o.name), str(o.desire) && `wants ${str(o.desire)}`].filter(Boolean).join(": ") })
+      .filter(Boolean),
+    localContext: strs(entity.local_context),
+    wants: strs(identity.wants_list),
+    facts: ownFacts.length > 0 ? ownFacts : defaultFactsFor(kind),
+    pieces,
+    recentPosts,
+    keyDates: upcomingKeyDates(now, 28),
+    lessons,
+  }
+}
+
+const list = (items: string[], empty = "(none)") => (items.length ? items.map((x) => `- ${x}`).join("\n") : `- ${empty}`)
+
+/** The briefing as text for the model. Piece ids are the only ids it may use. */
+export function briefToText(b: Brief): string {
+  const pieces = b.pieces.map((p) => {
+    const bits = [
+      p.brand, p.category, p.size && `size ${p.size}`, p.vibe && `vibe: ${p.vibe}`,
+      p.price != null && `$${p.price}`, p.wasPrice != null && `was $${p.wasPrice}`,
+      p.dotColour && `${p.dotColour.toLowerCase()} dot`, p.addedDaysAgo != null && `added ${p.addedDaysAgo}d ago`,
+    ].filter(Boolean).join(", ")
+    return `- [${p.id}] ${p.title}${bits ? ` (${bits})` : ""}`
+  })
+  return [
+    `# ${b.name}`,
+    `Today: ${b.weekday} ${b.today}, NZ ${b.season}.`,
+    "",
+    "## Voice",
+    `Tone: ${b.tone || "(not set)"}`,
+    b.tagline && `Tagline: ${b.tagline}`,
+    b.mission && `Mission: ${b.mission}`,
+    b.visualVibe && `Look: ${b.visualVibe}`,
+    b.vibes.length ? `Vibes it shops by: ${b.vibes.join(", ")}` : "",
+    `Never use these words: ${b.forbiddenWords.join(", ") || "(none)"}`,
+    "",
+    "## Audiences",
+    list(b.audiences),
+    "",
+    "## Facts to get right (never contradict, never add offers that aren't here)",
+    list(b.facts),
+    "",
+    "## Local context",
+    list(b.localContext),
+    b.wants.length ? `\nWants list (pieces the shop is looking for): ${b.wants.join(", ")}` : "",
+    "",
+    "## Coming up (NZ)",
+    list(b.keyDates.map((d) => `${d.name}: ${d.date}, in ${d.daysAway} days`)),
+    "",
+    `## Pieces available to feature (for sale now, not used in the last ${REUSE_WINDOW_DAYS} days, newest first)`,
+    pieces.length ? pieces.join("\n") : "- (none: make text-led posts)",
+    "",
+    "## Posted in the last 30 days (don't repeat these angles)",
+    list(b.recentPosts.map((p) => `${p.date} ${p.channel}: ${p.what}`)),
+    "",
+    "## What has worked",
+    list(b.lessons, "(no results yet)"),
+  ].filter((line): line is string => typeof line === "string").join("\n")
+}

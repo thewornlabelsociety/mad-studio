@@ -7,6 +7,7 @@ export type AgentType =
   | "website_intake"
   | "post_mortem"
   | "media_inspect"
+  | "creative_director"
 
 export type TokenUsage = {
   promptTokens: number
