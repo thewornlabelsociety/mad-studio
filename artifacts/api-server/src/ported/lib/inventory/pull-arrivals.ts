@@ -414,11 +414,15 @@ function parseWornLabelListings(payload: unknown): PulledArrival[] {
           stringField(record, "gender", "department"),
           stringField(record, "ageGroup", "age_group")
         ),
-        markdown: markdownFromPrices({
-          fullPrice: numberField(record, "listingPrice", "price"),
-          salePrice: numberField(record, "salePrice", "discountedPrice"),
-          discountedAt: stringField(record, "discountedAt"),
-        }),
+        markdown: {
+          ...markdownFromPrices({
+            fullPrice: numberField(record, "listingPrice", "price"),
+            salePrice: numberField(record, "salePrice", "discountedPrice"),
+            discountedAt: stringField(record, "discountedAt"),
+          }),
+          // The shop's dot (price tag) colour; the weekly dot special is a colour.
+          dotColour: stringField(record, "dotColour", "dot_colour"),
+        },
         availability: classifyWornLabelAvailability(record),
         listing_url:
           listingUrlFromRecord(record) ?? wornLabelProductUrl(record),
@@ -712,6 +716,27 @@ async function fetchJsonFeed(url: string): Promise<unknown> {
   } finally {
     clearTimeout(timeout)
   }
+}
+
+/**
+ * Listings plus catalogue items that have no listing yet (the newest
+ * arrivals). Listings win when both exist, but the listings feed has no
+ * markdown date, so a marked-down listing takes the catalogue's
+ * `discountedAt`; without it the sale picks can't tell this week's markdowns
+ * from old ones.
+ */
+export function mergeWornLabelCatalogue(
+  listings: PulledArrival[],
+  catalogue: PulledArrival[]
+): PulledArrival[] {
+  const byId = new Map(catalogue.map((row) => [row.website_item_id, row]))
+  const merged = listings.map((row) => {
+    const date = byId.get(row.website_item_id)?.markdown?.discountedAt
+    if (!row.markdown || row.markdown.wasPrice == null || row.markdown.discountedAt || !date) return row
+    return { ...row, markdown: { ...row.markdown, discountedAt: date } }
+  })
+  const known = new Set(listings.map((row) => row.website_item_id))
+  return [...merged, ...catalogue.filter((row) => !known.has(row.website_item_id))]
 }
 
 /** Page sizes to sweep the catalogue with; 100 is the API's cap. */
@@ -1098,11 +1123,7 @@ async function runArrivalPull(input: {
   ) {
     try {
       const catalogue = await fetchWornLabelCatalogue(new URL(usedFeed).origin)
-      const known = new Set(arrivals.map((row) => row.website_item_id))
-      arrivals = [
-        ...arrivals,
-        ...catalogue.filter((row) => !known.has(row.website_item_id)),
-      ]
+      arrivals = mergeWornLabelCatalogue(arrivals, catalogue)
     } catch (error) {
       catalogueComplete = false
       errors.push(

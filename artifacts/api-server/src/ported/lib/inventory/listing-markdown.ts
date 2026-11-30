@@ -2,6 +2,11 @@
 export type ListingMarkdown = {
   wasPrice: number | null
   discountedAt: string | null
+  /**
+   * The shop's dot (price tag) colour, e.g. "Purple". Left undefined by feeds
+   * that don't carry it, so a sync from them keeps the colour already saved.
+   */
+  dotColour?: string | null
 }
 
 /** Full price only when the listing is actually discounted below it. */
@@ -28,6 +33,7 @@ export function readListingMarkdownFromMetrics(metrics: unknown): ListingMarkdow
     wasPrice: record.listing_was_price != null && Number.isFinite(was) ? was : null,
     discountedAt:
       typeof record.listing_discounted_at === "string" ? record.listing_discounted_at : null,
+    ...(typeof record.listing_dot_colour === "string" ? { dotColour: record.listing_dot_colour } : {}),
   }
 }
 
@@ -40,6 +46,11 @@ export function withListingMarkdownMetrics(
   else delete next.listing_was_price
   if (input.wasPrice != null && input.discountedAt) next.listing_discounted_at = input.discountedAt
   else delete next.listing_discounted_at
+  if (input.dotColour !== undefined) {
+    const colour = input.dotColour?.trim()
+    if (colour) next.listing_dot_colour = colour
+    else delete next.listing_dot_colour
+  }
   return next
 }
 
