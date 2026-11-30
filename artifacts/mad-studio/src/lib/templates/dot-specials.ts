@@ -41,6 +41,25 @@ export function dotDiscountLine(text: string): string {
   return upTo ? `up to ${amount}` : amount
 }
 
+/** Today in New Zealand as YYYY-MM-DD. */
+export function nzToday(now: Date = new Date()): string {
+  return now.toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" })
+}
+
+/**
+ * Whether a dot special is past its window, going by the NZ date it was last
+ * set (`setAt`): "today only" lasts the day, "this weekend" 4 days, anything
+ * else a week. One never stamped counts as out of date, so it gets checked.
+ */
+export function dotSpecialIsStale(special: { when: string; setAt?: string }, today: string = nzToday()): boolean {
+  if (!special.setAt) return true
+  const days = (Date.parse(today) - Date.parse(special.setAt)) / 86_400_000
+  if (!Number.isFinite(days)) return true
+  const when = special.when.toLowerCase()
+  const lasts = /\btoday\b/.test(when) ? 1 : /\bweekend\b/.test(when) ? 4 : 7
+  return days >= lasts
+}
+
 /** The special price, to the cent; never below zero. */
 export function specialPrice(price: number, discount: DotDiscount): number {
   const off = discount.kind === "percent" ? (price * discount.value) / 100 : discount.value

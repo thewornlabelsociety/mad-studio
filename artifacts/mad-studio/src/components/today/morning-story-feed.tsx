@@ -44,7 +44,7 @@ import {
   type KitStory,
 } from "@/lib/templates/use-kit-stories"
 import { notifyInventorySynced } from "@/lib/studio/pull-new-arrivals-client"
-import { useStoryCardStyle } from "@/lib/templates/story-card-style"
+import { TODAY_STORY_CORNER, useStoryCardStyle, withoutPrices } from "@/lib/templates/story-card-style"
 import { cn } from "@/lib/utils"
 
 /** How many new arrivals the morning feed offers at once. */
@@ -508,7 +508,8 @@ export function MorningStoryFeed({
                           background={story.background}
                           brandName={entityName}
                           {...storyCardWords(story)}
-                          cardStyle={cardStyle}
+                          cardStyle={withoutPrices(cardStyle)}
+                          cornerLabel={TODAY_STORY_CORNER}
                           imageUrl={waiting ? null : story.imageUrl}
                           subject={story.subject}
                           showLinkGuide={!compact}

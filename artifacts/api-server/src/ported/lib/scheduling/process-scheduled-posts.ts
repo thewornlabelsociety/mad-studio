@@ -36,6 +36,14 @@ export type ProcessScheduledPostsResult = {
 const DEFAULT_MAX_RETRIES = 3
 const STALE_PROCESSING_MS = 10 * 60 * 1000
 const BACKOFF_BASE_MS = 5 * 60 * 1000
+/**
+ * A first attempt this far past its slot is not sent: after a scheduler outage,
+ * days-old Stories would otherwise all post in one burst. Missed rows become
+ * `failed` so the queue offers Post now / a new time instead.
+ */
+const MISSED_SLOT_MS = 3 * 60 * 60 * 1000
+const MISSED_SLOT_ERROR =
+  "Missed its time slot (the scheduler wasn't running). Use Post now or pick a new time."
 
 function maxRetriesForRow(row: ScheduledPostRow): number {
   return row.max_retries > 0 ? row.max_retries : DEFAULT_MAX_RETRIES
@@ -226,6 +234,18 @@ export async function processScheduledPosts(input: {
       .update({ status: "scheduled", updated_at: now.toISOString() })
       .eq("status", "processing")
       .lt("updated_at", new Date(now.getTime() - STALE_PROCESSING_MS).toISOString())
+
+    await admin
+      .from("scheduled_posts")
+      .update({
+        status: "failed",
+        last_error: MISSED_SLOT_ERROR,
+        error_message: MISSED_SLOT_ERROR,
+        updated_at: now.toISOString(),
+      })
+      .eq("status", "scheduled")
+      .eq("attempts", 0)
+      .lt("scheduled_time", new Date(now.getTime() - MISSED_SLOT_MS).toISOString())
   }
 
   let due: ScheduledPostRow[] = []

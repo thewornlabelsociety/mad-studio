@@ -1,10 +1,16 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { CalendarCheck, Check, Loader2, RefreshCw, Scissors, Sparkles } from "lucide-react"
+import { AlertTriangle, CalendarCheck, Check, Loader2, Pencil, RefreshCw, Scissors, Sparkles, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 
-import { DotSpecialArt, useDotSpecial, useSecondDotSpecial } from "@/components/templates/dot-special"
+import {
+  DotSpecialArt,
+  DotSpecialFields,
+  dotSpecialIsStale,
+  useDotSpecial,
+  useSecondDotSpecial,
+} from "@/components/templates/dot-special"
 import { KitStoryCanvas } from "@/components/templates/kit-story-canvas"
 import { OpeningHoursStory, type TodayHours } from "@/components/templates/opening-hours-slides"
 import { todayFromWebsite } from "@/components/templates/wls-opening-hours-workspace"
@@ -20,7 +26,7 @@ import {
   pickSale,
   setPostTime,
 } from "@/lib/templates/daily-story-set"
-import { pieceType, useStoryCardStyle } from "@/lib/templates/story-card-style"
+import { pieceType, TODAY_STORY_CORNER, useStoryCardStyle, withoutPrices } from "@/lib/templates/story-card-style"
 import { bakeStoryPng, useKitStories, type KitStory } from "@/lib/templates/use-kit-stories"
 import { nzDateKey, parseWebsiteHours, type WebsiteContact } from "@/lib/templates/wls-opening-hours"
 import { useBrandSetting } from "@/lib/use-brand-setting"
@@ -39,10 +45,6 @@ type Mode = "manual" | "auto"
 /** The kind the set's posts are saved under, one per batch of up to 10 frames. */
 const SET_KIND = "daily_story_set"
 
-function money(value: number): string {
-  return Number.isInteger(value) ? `$${value}` : `$${value.toFixed(2)}`
-}
-
 type Frame = { id: string; label: string; render: (ref: (node: HTMLDivElement | null) => void) => ReactNode }
 
 /**
@@ -53,9 +55,15 @@ type Frame = { id: string; label: string; render: (ref: (node: HTMLDivElement | 
  */
 export function DailyStorySet({ entityId, entityName, industry = null, brandIdentity = null }: Props) {
   const [mode, setMode] = useBrandSetting<Mode>(entityId, "daily_story_mode", `mad.dailyStoryMode.${entityId}`, "manual")
-  const [cardStyle] = useStoryCardStyle(entityId)
-  const [firstDot] = useDotSpecial(entityId)
-  const [secondDot] = useSecondDotSpecial(entityId)
+  const [savedCardStyle] = useStoryCardStyle(entityId)
+  // Today's Stories never carry prices.
+  const cardStyle = withoutPrices(savedCardStyle)
+  const [firstDot, setFirstDot] = useDotSpecial(entityId)
+  const [secondDot, setSecondDot] = useSecondDotSpecial(entityId)
+  // Which dot special is open for editing under the strip.
+  const [editingDot, setEditingDot] = useState<0 | 1 | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [unbooking, setUnbooking] = useState(false)
   const [dotBackgroundId] = useBrandSetting<string | null>(
     entityId,
     "dot_special_background",
@@ -73,7 +81,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
 
   // Cutouts only for the pieces in the set (the list comes first).
   const [cutoutIds, setCutoutIds] = useState<string[]>([])
-  const { kit, eligible, loaded, stories, cutoutFailed } = useKitStories({
+  const { kit, eligible, loaded, stories, cutoutFailed, reload } = useKitStories({
     entityId,
     entityName,
     industry,
@@ -109,18 +117,18 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
   const half = sale.half.map((p) => storyOf(p.id)).filter((s): s is KitStory => s != null)
 
   // Today's hours from the website.
-  useEffect(() => {
-    let live = true
-    void fetch("/api/website/opening-hours")
-      .then((response) => response.json())
-      .then((payload: { contact?: WebsiteContact }) => {
-        if (live && payload.contact) setContact(payload.contact)
-      })
-      .catch(() => undefined)
-    return () => {
-      live = false
+  const loadContact = useCallback(async () => {
+    try {
+      const response = await fetch("/api/website/opening-hours")
+      const payload = (await response.json()) as { contact?: WebsiteContact }
+      if (payload.contact) setContact(payload.contact)
+    } catch {
+      // Keeps the hours it had.
     }
   }, [])
+  useEffect(() => {
+    void loadContact()
+  }, [loadContact])
   const hours: TodayHours | null = useMemo(
     () => (contact ? todayFromWebsite(parseWebsiteHours(contact), todayKey) : null),
     [contact, todayKey]
@@ -171,16 +179,15 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         designer={story.designer}
         sizeLabel={story.sizeLabel}
         categoryLabel={pieceType(story.row.title, story.row.brand)}
-        priceLabel={story.priceLabel}
-        priceLine={onSale && story.row.wasPrice != null ? { was: money(story.row.wasPrice), now: money(Number(story.row.price)) } : null}
         percentOff={onSale && story.row.wasPrice != null ? percentOffOf(story.row.wasPrice, Number(story.row.price)) : null}
         cardStyle={cardStyle}
+        cornerLabel={TODAY_STORY_CORNER}
         showLinkGuide={false}
       />
     ),
   })
 
-  const frames: Array<Frame & { section: string }> = [
+  const frames: Array<Frame & { section: string; dot?: 0 | 1; stale?: boolean }> = [
     ...(hours
       ? [
           {
@@ -203,6 +210,8 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     ...[firstDot, ...(secondDot.on ? [secondDot] : [])].map((dot, index) => ({
       id: `dot-${index}`,
       section: "Dot specials",
+      dot: index as 0 | 1,
+      stale: dotSpecialIsStale(dot),
       label: `${dot.color.toLowerCase()} dot ${dotDiscountLine(dot.discount)}`,
       render: (ref: (node: HTMLDivElement | null) => void) => (
         <DotSpecialArt ref={ref} special={dot} background={dotBackground} brandName={entityName} aspect="story" />
@@ -211,7 +220,8 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     ...quarter.map((story) => ({ ...pieceFrame(story, "Sale", true), section: "25% off" })),
     ...half.map((story) => ({ ...pieceFrame(story, "Sale", true), section: "50% off" })),
   ]
-  const included = frames.filter((frame) => !left.has(frame.id))
+  // An out-of-date dot special stays out until it's edited or confirmed.
+  const included = frames.filter((frame) => !left.has(frame.id) && !frame.stale)
   // Ready once every piece in the set has its cutout (or has given up on one).
   const waiting = [...arrivals, ...quarter, ...half].filter(
     (story) => !story.cutoutUrl && !cutoutFailed[story.row.marketingEntityId]
@@ -255,6 +265,61 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
       toast.error(error instanceof Error ? error.message : "Couldn't book today's Stories.")
     } finally {
       setBooking(false)
+    }
+  }
+
+  /** Check the shop for new stock and markdowns, then rebuild the set from scratch. */
+  async function refresh() {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      const response = await fetch("/api/sync/pull-new-arrivals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entityId }),
+      })
+      const payload = (await response.json().catch(() => ({}))) as { imported?: number; error?: string }
+      if (!response.ok) throw new Error(payload.error ?? "Couldn't check the shop.")
+      setLeft(new Set())
+      await Promise.all([reload(), loadContact(), checkBooked()])
+      toast.success(
+        payload.imported
+          ? `${payload.imported} new arrival${payload.imported === 1 ? "" : "s"} added to today's set.`
+          : "Today's set is up to date with the shop."
+      )
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't refresh today's set.")
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  /** Take today's booked set back off the queue so it can be edited and approved again. */
+  async function unbook() {
+    if (unbooking) return
+    setUnbooking(true)
+    try {
+      const start = new Date()
+      start.setHours(0, 0, 0, 0)
+      const end = new Date(start)
+      end.setDate(end.getDate() + 1)
+      const { error } = await createClient()
+        .from("scheduled_posts")
+        .update({ status: "cancelled", updated_at: new Date().toISOString() })
+        .eq("entity_id", entityId)
+        .like("payload->>draft_kind", `${SET_KIND}%`)
+        .in("status", ["scheduled", "draft", "failed"])
+        .gte("scheduled_time", start.toISOString())
+        .lt("scheduled_time", end.toISOString())
+      if (error) throw new Error(error.message)
+      // Stops Auto booking it straight back while it's being edited.
+      autoTried.current = true
+      await checkBooked()
+      toast.success("Today's set is off the queue. Edit it, then approve again.")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't take today's set off the queue.")
+    } finally {
+      setUnbooking(false)
     }
   }
 
@@ -318,10 +383,34 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            disabled={refreshing || booking}
+            title="Refresh: check the shop for new stock and markdowns, then rebuild today's set"
+            aria-label="Refresh today's set"
+            className="inline-flex size-8 items-center justify-center border-2 border-mad-black hover:bg-[#F4EFE6] disabled:opacity-40"
+          >
+            <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} aria-hidden />
+          </button>
           {booked ? (
-            <span className="inline-flex h-8 items-center gap-1.5 bg-emerald-100 px-2.5 text-xs font-medium text-emerald-800">
-              <Check className="size-3.5" aria-hidden /> {status}
-            </span>
+            <>
+              <span className="inline-flex h-8 items-center gap-1.5 bg-emerald-100 px-2.5 text-xs font-medium text-emerald-800">
+                <Check className="size-3.5" aria-hidden /> {status}
+              </span>
+              {booked.status === "scheduled" ? (
+                <button
+                  type="button"
+                  onClick={() => void unbook()}
+                  disabled={unbooking}
+                  title="Take today's set off the queue to edit it, then approve again"
+                  aria-label="Unbook today's set to edit it"
+                  className="inline-flex size-8 items-center justify-center border-2 border-mad-black hover:bg-[#F4EFE6] disabled:opacity-40"
+                >
+                  {unbooking ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Undo2 className="size-3.5" aria-hidden />}
+                </button>
+              ) : null}
+            </>
           ) : (
             <button
               type="button"
@@ -355,7 +444,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
                 <span className="h-4 truncate font-typewriter text-[10px] uppercase tracking-widest text-mad-black/60">
                   {heading ?? ""}
                 </span>
-                <div className={cn("relative overflow-hidden rounded-sm shadow-md", out && "opacity-30")}>
+                <div className={cn("relative overflow-hidden rounded-sm shadow-md", (out || frame.stale) && "opacity-30")}>
                   {frame.render((node) => {
                     nodes.current[frame.id] = node
                   })}
@@ -365,7 +454,33 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
                     </div>
                   ) : null}
                 </div>
-                <label className="flex items-center gap-1.5 text-[11px]">
+                {frame.dot != null ? (
+                  <div className="flex items-center gap-1">
+                    {frame.stale ? (
+                      <span
+                        className="inline-flex min-w-0 flex-1 items-center gap-1 text-[11px] font-medium text-mad-vermillion"
+                        title="Last week's dot special. Edit it, or confirm it's still running, to put it in the set."
+                      >
+                        <AlertTriangle className="size-3 shrink-0" aria-hidden />
+                        <span className="truncate">Out of date</span>
+                      </span>
+                    ) : (
+                      <span className="flex-1" />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setEditingDot((current) => (current === frame.dot ? null : (frame.dot ?? null)))}
+                      disabled={booked != null}
+                      aria-pressed={editingDot === frame.dot}
+                      title="Edit this dot special"
+                      aria-label="Edit this dot special"
+                      className="inline-flex size-6 items-center justify-center border border-mad-black/40 hover:border-mad-black disabled:opacity-40"
+                    >
+                      <Pencil className="size-3" aria-hidden />
+                    </button>
+                  </div>
+                ) : null}
+                <label className={cn("flex items-center gap-1.5 text-[11px]", frame.stale && "hidden")}>
                   <input
                     type="checkbox"
                     checked={!out}
@@ -386,6 +501,42 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
           })}
         </ol>
       )}
+
+      {editingDot != null && booked == null ? (
+        <div className="grid gap-3 border-t-2 border-mad-black/10 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-typewriter text-xs font-bold uppercase tracking-widest">
+              {editingDot === 0 ? "This week's dot special" : "Second dot special"}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  // Saving it unchanged marks it current for this week.
+                  if (editingDot === 0) setFirstDot((current) => ({ ...current }))
+                  else setSecondDot((current) => ({ ...current }))
+                  setEditingDot(null)
+                }}
+                className="inline-flex h-8 items-center gap-1.5 border-2 border-mad-black bg-mad-black px-3 font-typewriter text-[0.7rem] font-bold uppercase tracking-wider text-mad-white hover:bg-mad-vermillion"
+              >
+                <Check className="size-3.5" aria-hidden /> Done, it&apos;s current
+              </button>
+            </div>
+          </div>
+          <div className="max-w-md">
+            {editingDot === 0 ? (
+              <DotSpecialFields special={firstDot} onChange={setFirstDot} />
+            ) : (
+              <DotSpecialFields
+                special={secondDot}
+                onChange={(action) =>
+                  setSecondDot((current) => ({ ...current, ...(typeof action === "function" ? action(current) : action) }))
+                }
+              />
+            )}
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

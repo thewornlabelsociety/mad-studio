@@ -1,6 +1,6 @@
 "use client"
 
-import { forwardRef, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import { ArrowRight, CalendarPlus, Check, FileText, Loader2, Share2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -23,7 +23,7 @@ import { useSlidesOut } from "@/components/planner/day-draft-target"
 import { bakeStoryFrames } from "@/components/planner/finish-panel"
 import { bakeStoryPng, shareOrDownloadStory } from "@/lib/templates/use-kit-stories"
 import { useBrandSetting } from "@/lib/use-brand-setting"
-import { dotDiscountLine, dotDiscountWording } from "@/lib/templates/dot-specials"
+import { dotDiscountLine, dotDiscountWording, dotSpecialIsStale, nzToday } from "@/lib/templates/dot-specials"
 import { cn } from "@/lib/utils"
 import type { WornLabelTagColorName } from "@/types/social-creative"
 
@@ -34,6 +34,23 @@ export type DotSpecial = {
   /** Script line, e.g. "because the best wardrobes aren't new". */
   line: string
   footer: string
+  /** NZ date (YYYY-MM-DD) the special was last set or confirmed; missing on older saves. */
+  setAt?: string
+}
+
+export { dotSpecialIsStale }
+
+/** Wraps a dot special setter so every change stamps today's date. */
+function useStamped<T extends DotSpecial>([value, set]: [T, Dispatch<SetStateAction<T>>]): [T, Dispatch<SetStateAction<T>>] {
+  const stamped: Dispatch<SetStateAction<T>> = useCallback(
+    (action) =>
+      set((current) => {
+        const next = typeof action === "function" ? (action as (c: T) => T)(current) : action
+        return { ...next, setAt: nzToday() }
+      }),
+    [set]
+  )
+  return [value, stamped]
 }
 
 const DEFAULT_SPECIAL: DotSpecial = {
@@ -46,7 +63,7 @@ const DEFAULT_SPECIAL: DotSpecial = {
 
 /** The brand's current dot special, kept on this device and shared by every screen that shows it. */
 export function useDotSpecial(entityId: string) {
-  return useBrandSetting<DotSpecial>(entityId, "dot_special", `mad.dotSpecial.${entityId}`, DEFAULT_SPECIAL)
+  return useStamped(useBrandSetting<DotSpecial>(entityId, "dot_special", `mad.dotSpecial.${entityId}`, DEFAULT_SPECIAL))
 }
 
 const DEFAULT_SECOND_SPECIAL: DotSpecial = {
@@ -59,10 +76,12 @@ const DEFAULT_SECOND_SPECIAL: DotSpecial = {
 
 /** The week's second dot (e.g. pink 50% off), kept with the brand. Off until switched on. */
 export function useSecondDotSpecial(entityId: string) {
-  return useBrandSetting<DotSpecial & { on: boolean }>(entityId, "dot_special_second", `mad.dotSpecial2.${entityId}`, {
-    ...DEFAULT_SECOND_SPECIAL,
-    on: false,
-  })
+  return useStamped(
+    useBrandSetting<DotSpecial & { on: boolean }>(entityId, "dot_special_second", `mad.dotSpecial2.${entityId}`, {
+      ...DEFAULT_SECOND_SPECIAL,
+      on: false,
+    })
+  )
 }
 
 const WHEN_PRESETS = ["This weekend only", "This week only", "Today only"]
