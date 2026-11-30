@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { AlertTriangle, CalendarCheck, Check, Loader2, Pencil, RefreshCw, Scissors, Sparkles, Undo2 } from "lucide-react"
+import { CalendarCheck, Check, Loader2, Pencil, Plus, RefreshCw, Scissors, Sparkles, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -10,7 +10,10 @@ import {
   dotSpecialIsStale,
   useDotSpecial,
   useSecondDotSpecial,
+  type DotSpecial,
 } from "@/components/templates/dot-special"
+import { WORN_LABEL_TAG_COLORS } from "@/lib/social-creative/worn-label-promo-theme"
+import type { WornLabelTagColorName } from "@/types/social-creative"
 import { KitStoryCanvas } from "@/components/templates/kit-story-canvas"
 import { OpeningHoursStory, type TodayHours } from "@/components/templates/opening-hours-slides"
 import { todayFromWebsite } from "@/components/templates/wls-opening-hours-workspace"
@@ -20,6 +23,8 @@ import { uploadRenderedPng } from "@/lib/studio/final-artwork"
 import { createClient } from "@/lib/supabase/client"
 import {
   chunkFrames,
+  currentShopDots,
+  dayNumber,
   groupByVibe,
   percentOffOf,
   pickArrivals,
@@ -46,6 +51,25 @@ type Mode = "manual" | "auto"
 const SET_KIND = "daily_story_set"
 
 type Frame = { id: string; label: string; render: (ref: (node: HTMLDivElement | null) => void) => ReactNode }
+
+/**
+ * The dot special to show: the shop's current dot (colour and discount from
+ * this week's markdowns, wording from the saved special), unless the saved one
+ * was edited since those markdowns. Null when neither is current, so an
+ * out-of-date special never shows.
+ */
+function resolveDot<T extends DotSpecial>(
+  saved: T,
+  shop: { color: string; discount: string; since: string } | undefined,
+  today: string
+): T | null {
+  const editedSince = saved.setAt != null && (!shop || saved.setAt >= shop.since)
+  if (editedSince && !dotSpecialIsStale(saved, today)) return saved
+  if (shop && shop.color in WORN_LABEL_TAG_COLORS) {
+    return { ...saved, color: shop.color as WornLabelTagColorName, discount: shop.discount }
+  }
+  return null
+}
 
 /**
  * Today's Story set, built from what's in the shop: today's hours, up to 10
@@ -97,12 +121,25 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         wasPrice: row.wasPrice ?? null,
         price: row.price,
         discountedAt: row.discountedAt ?? null,
+        dotColour: row.dotColour ?? null,
         storySharedAt: row.usage.storySharedAt ?? null,
       })),
     [eligible]
   )
   const arrivalIds = useMemo(() => pickArrivals(pieces, 10).map((p) => p.id), [pieces])
-  const sale = useMemo(() => pickSale(pieces, 5), [pieces])
+  // The sale pieces move on each day, and again with every Refresh.
+  const [refreshCount, setRefreshCount] = useState(0)
+  const sale = useMemo(() => pickSale(pieces, 5, dayNumber(todayKey) + refreshCount), [pieces, todayKey, refreshCount])
+
+  // This week's dots, from the shop's markdowns; never last week's.
+  const shopDots = useMemo(() => currentShopDots(pieces, todayKey), [pieces, todayKey])
+  const dotOne = resolveDot(firstDot, shopDots[0], todayKey)
+  const dotTwo = shopDots[1]
+    ? resolveDot({ ...secondDot, on: true }, shopDots[1], todayKey)
+    : secondDot.on
+      ? resolveDot(secondDot, undefined, todayKey)
+      : null
+  const dots = [dotOne, dotTwo]
   useEffect(() => {
     const ids = [...arrivalIds, ...sale.quarter.map((p) => p.id), ...sale.half.map((p) => p.id)]
     setCutoutIds((current) => (current.join() === ids.join() ? current : ids))
@@ -187,7 +224,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     ),
   })
 
-  const frames: Array<Frame & { section: string; dot?: 0 | 1; stale?: boolean }> = [
+  const frames: Array<Frame & { section: string; dot?: 0 | 1 }> = [
     ...(hours
       ? [
           {
@@ -207,21 +244,25 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         ]
       : []),
     ...arrivals.map((story) => ({ ...pieceFrame(story, "New in", false), section: "New arrivals" })),
-    ...[firstDot, ...(secondDot.on ? [secondDot] : [])].map((dot, index) => ({
-      id: `dot-${index}`,
-      section: "Dot specials",
-      dot: index as 0 | 1,
-      stale: dotSpecialIsStale(dot),
-      label: `${dot.color.toLowerCase()} dot ${dotDiscountLine(dot.discount)}`,
-      render: (ref: (node: HTMLDivElement | null) => void) => (
-        <DotSpecialArt ref={ref} special={dot} background={dotBackground} brandName={entityName} aspect="story" />
-      ),
-    })),
+    ...dots.flatMap((dot, index) =>
+      dot
+        ? [
+            {
+              id: `dot-${index}`,
+              section: "Dot specials",
+              dot: index as 0 | 1,
+              label: `${dot.color.toLowerCase()} dot ${dotDiscountLine(dot.discount)}`,
+              render: (ref: (node: HTMLDivElement | null) => void) => (
+                <DotSpecialArt ref={ref} special={dot} background={dotBackground} brandName={entityName} aspect="story" />
+              ),
+            },
+          ]
+        : []
+    ),
     ...quarter.map((story) => ({ ...pieceFrame(story, "Sale", true), section: "25% off" })),
     ...half.map((story) => ({ ...pieceFrame(story, "Sale", true), section: "50% off" })),
   ]
-  // An out-of-date dot special stays out until it's edited or confirmed.
-  const included = frames.filter((frame) => !left.has(frame.id) && !frame.stale)
+  const included = frames.filter((frame) => !left.has(frame.id))
   // Ready once every piece in the set has its cutout (or has given up on one).
   const waiting = [...arrivals, ...quarter, ...half].filter(
     (story) => !story.cutoutUrl && !cutoutFailed[story.row.marketingEntityId]
@@ -281,6 +322,8 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
       const payload = (await response.json().catch(() => ({}))) as { imported?: number; error?: string }
       if (!response.ok) throw new Error(payload.error ?? "Couldn't check the shop.")
       setLeft(new Set())
+      // Next sale pieces, from the freshly synced markdowns.
+      setRefreshCount((count) => count + 1)
       await Promise.all([reload(), loadContact(), checkBooked()])
       toast.success(
         payload.imported
@@ -444,7 +487,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
                 <span className="h-4 truncate font-typewriter text-[10px] uppercase tracking-widest text-mad-black/60">
                   {heading ?? ""}
                 </span>
-                <div className={cn("relative overflow-hidden rounded-sm shadow-md", (out || frame.stale) && "opacity-30")}>
+                <div className={cn("relative overflow-hidden rounded-sm shadow-md", out && "opacity-30")}>
                   {frame.render((node) => {
                     nodes.current[frame.id] = node
                   })}
@@ -456,17 +499,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
                 </div>
                 {frame.dot != null ? (
                   <div className="flex items-center gap-1">
-                    {frame.stale ? (
-                      <span
-                        className="inline-flex min-w-0 flex-1 items-center gap-1 text-[11px] font-medium text-mad-vermillion"
-                        title="Last week's dot special. Edit it, or confirm it's still running, to put it in the set."
-                      >
-                        <AlertTriangle className="size-3 shrink-0" aria-hidden />
-                        <span className="truncate">Out of date</span>
-                      </span>
-                    ) : (
-                      <span className="flex-1" />
-                    )}
+                    <span className="flex-1" />
                     <button
                       type="button"
                       onClick={() => setEditingDot((current) => (current === frame.dot ? null : (frame.dot ?? null)))}
@@ -480,7 +513,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
                     </button>
                   </div>
                 ) : null}
-                <label className={cn("flex items-center gap-1.5 text-[11px]", frame.stale && "hidden")}>
+                <label className="flex items-center gap-1.5 text-[11px]">
                   <input
                     type="checkbox"
                     checked={!out}
@@ -502,36 +535,53 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         </ol>
       )}
 
+      {loaded && !dotOne && booked == null && editingDot == null ? (
+        <button
+          type="button"
+          onClick={() => setEditingDot(0)}
+          title="No dot special is running this week. Add one to put it in the set."
+          className="inline-flex w-fit items-center gap-1.5 border border-dashed border-mad-black/40 px-2.5 py-1 text-xs hover:border-mad-black"
+        >
+          <Plus className="size-3.5" aria-hidden /> Add this week&apos;s dot special
+        </button>
+      ) : null}
+
       {editingDot != null && booked == null ? (
         <div className="grid gap-3 border-t-2 border-mad-black/10 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-typewriter text-xs font-bold uppercase tracking-widest">
               {editingDot === 0 ? "This week's dot special" : "Second dot special"}
             </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  // Saving it unchanged marks it current for this week.
-                  if (editingDot === 0) setFirstDot((current) => ({ ...current }))
-                  else setSecondDot((current) => ({ ...current }))
-                  setEditingDot(null)
-                }}
-                className="inline-flex h-8 items-center gap-1.5 border-2 border-mad-black bg-mad-black px-3 font-typewriter text-[0.7rem] font-bold uppercase tracking-wider text-mad-white hover:bg-mad-vermillion"
-              >
-                <Check className="size-3.5" aria-hidden /> Done, it&apos;s current
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                // Saving what's showing makes it this week's special.
+                if (editingDot === 0) setFirstDot(dotOne ?? firstDot)
+                else setSecondDot({ ...(dotTwo ?? secondDot), on: true })
+                setEditingDot(null)
+              }}
+              className="inline-flex h-8 items-center gap-1.5 border-2 border-mad-black bg-mad-black px-3 font-typewriter text-[0.7rem] font-bold uppercase tracking-wider text-mad-white hover:bg-mad-vermillion"
+            >
+              <Check className="size-3.5" aria-hidden /> Done
+            </button>
           </div>
           <div className="max-w-md">
+            {/* Edits start from what the card shows, so a shop dot keeps its colour and discount. */}
             {editingDot === 0 ? (
-              <DotSpecialFields special={firstDot} onChange={setFirstDot} />
+              <DotSpecialFields
+                special={dotOne ?? firstDot}
+                onChange={(action) => {
+                  const base = dotOne ?? firstDot
+                  setFirstDot(typeof action === "function" ? action(base) : action)
+                }}
+              />
             ) : (
               <DotSpecialFields
-                special={secondDot}
-                onChange={(action) =>
-                  setSecondDot((current) => ({ ...current, ...(typeof action === "function" ? action(current) : action) }))
-                }
+                special={dotTwo ?? secondDot}
+                onChange={(action) => {
+                  const base = dotTwo ?? secondDot
+                  setSecondDot({ ...secondDot, ...(typeof action === "function" ? action(base) : action), on: true })
+                }}
               />
             )}
           </div>

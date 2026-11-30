@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { markdownFromPrices, percentOff, readListingMarkdownFromMetrics } from "./listing-markdown.ts"
+import { markdownFromPrices, percentOff, readListingMarkdownFromMetrics, withListingMarkdownMetrics } from "./listing-markdown.ts"
 import { buildArrivalInsertRow, buildArrivalReconcilePatch } from "./reconcile-arrival.ts"
 
 const base = {
@@ -53,4 +53,15 @@ test("a markdown that ends is cleared on the next sync", () => {
     syncedAt: "2026-10-29T00:00:00Z",
   })
   assert.deepEqual(readListingMarkdownFromMetrics(patch.metrics), { wasPrice: null, discountedAt: null })
+})
+
+test("the shop's dot colour is kept with the markdown, and left alone by feeds without one", () => {
+  const withDot = withListingMarkdownMetrics({}, { wasPrice: 60, discountedAt: "2026-11-24", dotColour: "Purple" })
+  assert.equal(withDot.listing_dot_colour, "Purple")
+  assert.equal(readListingMarkdownFromMetrics(withDot).dotColour, "Purple")
+  // The catalogue feed has no dot colour: the saved one stays.
+  const resynced = withListingMarkdownMetrics(withDot, { wasPrice: 60, discountedAt: "2026-11-24" })
+  assert.equal(resynced.listing_dot_colour, "Purple")
+  // A listing with no dot clears it.
+  assert.equal(withListingMarkdownMetrics(withDot, { wasPrice: null, discountedAt: null, dotColour: null }).listing_dot_colour, undefined)
 })

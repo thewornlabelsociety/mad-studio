@@ -131,6 +131,8 @@ export type MarketingEntity = {
   /** Full price before a shop markdown; null when the item is not discounted. */
   listing_was_price?: number | null
   listing_discounted_at?: string | null
+  /** The shop's dot (price tag) colour, e.g. "Purple". */
+  listing_dot_colour?: string | null
   aesthetic_slugs: string[]
   scheduled_at: string | null
   channels: string[]
@@ -397,6 +399,7 @@ export function mapMarketingEntityRow(row: {
     listing_gender: listingGarment.gender,
     listing_was_price: listingMarkdown.wasPrice,
     listing_discounted_at: listingMarkdown.discountedAt,
+    listing_dot_colour: listingMarkdown.dotColour ?? null,
     aesthetic_slugs: listingVibe.aesthetic_slugs,
     scheduled_at: row.scheduled_at,
     channels: Array.isArray(row.channels) ? row.channels : [],
