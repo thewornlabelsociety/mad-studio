@@ -3,7 +3,7 @@ import { buildSeededCopyDraft } from "./intake-caption-default.ts"
 import type { ListingAvailability } from "./listing-availability.ts"
 import { withListingSyncMetrics } from "./listing-availability.ts"
 import { withListingGarmentMetrics } from "./listing-garment.ts"
-import { withListingDotColourMetrics, withListingMarkdownMetrics, type ListingMarkdown } from "./listing-markdown.ts"
+import { withListingDotColourMetrics, withListingMarkdownMetrics, withListingSellerMetrics, type ListingMarkdown } from "./listing-markdown.ts"
 import { withListingVibeMetrics } from "./listing-vibe.ts"
 
 /** Incoming catalogue row used to reconcile marketing_entities. */
@@ -25,6 +25,8 @@ export type ArrivalReconcileInput = {
   markdown?: ListingMarkdown
   /** Shop-floor dot colour; left out by feeds without one. */
   dotColour?: string | null
+  /** A marketplace seller's piece: their public name and storefront handle. Null for the shop's own stock; left out by feeds without it. */
+  seller?: { name: string; handle: string | null } | null
   availability: ListingAvailability
   listing_url: string | null
 }
@@ -134,6 +136,9 @@ export function buildArrivalReconcilePatch(input: {
   if (input.incoming.dotColour !== undefined) {
     metrics = withListingDotColourMetrics(metrics, input.incoming.dotColour)
   }
+  if (input.incoming.seller !== undefined) {
+    metrics = withListingSellerMetrics(metrics, input.incoming.seller)
+  }
   if (input.incoming.category !== undefined || input.incoming.gender !== undefined) {
     metrics = withListingGarmentMetrics(metrics, {
       category: input.incoming.category,
@@ -164,7 +169,7 @@ export function buildArrivalInsertRow(input: {
   syncedAt: string
   intakeCaptionDefault?: IntakeCaptionDefaultSource
 }): Record<string, unknown> {
-  const listing = withListingDotColourMetrics(withListingMarkdownMetrics(
+  const listing = withListingSellerMetrics(withListingDotColourMetrics(withListingMarkdownMetrics(
     withListingGarmentMetrics(
       withListingVibeMetrics(
         { views: 0, clicks: 0, sales: 0 },
@@ -176,7 +181,7 @@ export function buildArrivalInsertRow(input: {
       { category: input.incoming.category, gender: input.incoming.gender }
     ),
     input.incoming.markdown ?? { wasPrice: null, discountedAt: null }
-  ), input.incoming.dotColour ?? null)
+  ), input.incoming.dotColour ?? null), input.incoming.seller ?? null)
   const metrics = withListingSyncMetrics(
     listing,
     {

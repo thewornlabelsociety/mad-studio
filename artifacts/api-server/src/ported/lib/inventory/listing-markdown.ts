@@ -73,3 +73,20 @@ export function percentOff(wasPrice: number, price: number): number {
   if (wasPrice <= 0) return 0
   return Math.round(((wasPrice - price) / wasPrice) * 100)
 }
+
+/** Sets (or clears) the marketplace seller on the listing metrics. */
+export function withListingSellerMetrics(
+  metrics: Record<string, unknown>,
+  seller: { name: string; handle: string | null } | null
+): Record<string, unknown> {
+  const next = { ...metrics }
+  if (seller?.name) {
+    next.listing_seller_name = seller.name
+    if (seller.handle) next.listing_seller_handle = seller.handle
+    else delete next.listing_seller_handle
+  } else {
+    delete next.listing_seller_name
+    delete next.listing_seller_handle
+  }
+  return next
+}

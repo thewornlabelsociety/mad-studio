@@ -24,6 +24,8 @@ export type BriefPiece = {
   category: string | null
   size: string | null
   dotColour: string | null
+  /** A marketplace seller's piece: their public name. Null = the shop's own stock. */
+  seller: string | null
   image: string
   addedDaysAgo: number | null
 }
@@ -157,6 +159,7 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
         category: str(m.listing_category) || null,
         size: str(m.listing_size) || null,
         dotColour: str(m.listing_dot_colour) || null,
+        seller: str(m.listing_seller_name) || null,
         image: (r.images ?? []).find((u) => typeof u === "string" && u.trim()) as string,
         addedDaysAgo: Number.isFinite(added) ? Math.floor((now.getTime() - added) / DAY_MS) : null,
       }
@@ -242,6 +245,7 @@ export function briefToText(b: Brief): string {
       p.brand, p.category, p.size && `size ${p.size}`, p.vibe && `vibe: ${p.vibe}`,
       p.price != null && `$${p.price}`, p.wasPrice != null && `was $${p.wasPrice}`,
       p.dotColour && `${p.dotColour.toLowerCase()} dot`, p.addedDaysAgo != null && `added ${p.addedDaysAgo}d ago`,
+      p.seller ? `sold by marketplace seller ${p.seller}` : "shop stock",
     ].filter(Boolean).join(", ")
     return `- [${p.id}] ${p.title}${bits ? ` (${bits})` : ""}`
   })

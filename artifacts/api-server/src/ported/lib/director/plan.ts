@@ -85,7 +85,7 @@ const draftSchema = z.object({
 
 const planSchema = z.object({ drafts: z.array(draftSchema) })
 
-/** Themes that need marketplace sellers' own listings, which aren't synced to Mad Studio yet. */
+/** Themes that need marketplace sellers' own listings (skipped until one has two or more pieces). */
 const NEEDS_SELLER_PIECES = new Set(["seller_spotlight"])
 
 /** Themes whose template needs pieces laid out a particular way. */
@@ -93,6 +93,8 @@ const THEME_HINTS: Record<string, string> = {
   this_or_that:
     "Slide 1: an opening line with item_id null. Then 2 to 4 rounds, each two slides in a row: piece A then piece B, the same kind of piece (two jackets, two dresses) in different looks. Last slide: ask people to comment A or B, item_id null.",
   dot_specials: "Slide 1 names this week's dot and discount. Then pieces wearing that dot. The template works out the prices, so don't put prices in the words.",
+  seller_spotlight:
+    "Feature ONE marketplace seller: only pieces 'sold by marketplace seller' with that same name. Slide 1 names the seller. End by inviting people to shop their pieces and to sell their own on Worn Label.",
   three_ways: "Slide 1 is the hero piece. The template styles it three ways; other slides are optional.",
 }
 
@@ -110,7 +112,7 @@ function systemPrompt(brief: Brief): string {
     "Plain NZ English. No emojis. No exclamation-mark spam. Short lines that read well on a phone.",
     "Only use facts from the briefing. Never invent prices, offers, dates, venues or claims.",
     "Only feature pieces by the exact ids listed under 'Pieces available'. Use each piece once across all drafts.",
-    "Every listed piece is the shop's own stock on the rail now. Never present it as a marketplace seller's piece, or as something the shop wants to buy.",
+    "Pieces marked 'shop stock' are the shop's own, on the rail now. Pieces marked 'sold by marketplace seller' belong to that seller: credit them by name, and never mix the two up. Never present any piece as something the shop wants to buy.",
     "Match each piece to the theme: sale themes use pieces with a 'was' price or this week's dots; a vibe edit uses one vibe; designer drops use known designer labels.",
     "Don't repeat an angle from the last 30 days. Tie in the season or a coming date when it fits naturally.",
     "Lean into what the best-performing posts have in common (the kind of piece, the angle, the vibe) and steer away from the weakest.",
@@ -203,13 +205,15 @@ export async function runDirector(supabase: SupabaseClient, entityId: string, op
   const configured = Number((entity?.brand_identity as Record<string, unknown> | null)?.director_daily_count)
   const count = opts.count ?? (Number.isInteger(configured) && configured > 0 ? Math.min(configured, 6) : 3)
 
-  // Mad Studio only has the shop's own stock, not marketplace sellers' listings,
-  // so a seller spotlight can't be made honestly yet. Skip it until seller pieces sync in.
-  const due = dueThemes(themes.filter((t) => !NEEDS_SELLER_PIECES.has(t.key)), now)
+  // A seller spotlight needs a marketplace seller with at least two pieces to show.
+  const brief = await buildBrief(supabase, entityId, now)
+  const bySeller = new Map<string, number>()
+  for (const p of brief.pieces) if (p.seller) bySeller.set(p.seller, (bySeller.get(p.seller) ?? 0) + 1)
+  const hasSellerToFeature = [...bySeller.values()].some((n) => n >= 2)
+  const due = dueThemes(themes.filter((t) => hasSellerToFeature || !NEEDS_SELLER_PIECES.has(t.key)), now)
   const slots = pickSlots(due, count)
   if (slots.length === 0) return { created: 0, due: 0, drafts: [], note: "Nothing is due today. Change how often themes post, or draft one by hand." }
 
-  const brief = await buildBrief(supabase, entityId, now)
   const started = Date.now()
   const { object, model, usage } = await generateObjectWithFallback({
     schema: planSchema,
@@ -255,10 +259,10 @@ export async function reviseDraft(supabase: SupabaseClient, draftId: string, ins
   // Its own pieces stay available to it.
   const own = new Set(current.item_ids)
   if (own.size > 0) {
-    const { data: ownRows } = await supabase.from("marketing_entities").select("id, title, brand, price, images").in("id", [...own])
+    const { data: ownRows } = await supabase.from("marketing_entities").select("id, title, brand, price, images, metrics").in("id", [...own])
     for (const r of ownRows ?? []) {
       if (!brief.pieces.some((p) => p.id === r.id)) {
-        brief.pieces.unshift({ id: r.id, title: r.title, brand: r.brand, price: Number(r.price) || null, wasPrice: null, vibe: null, category: null, size: null, dotColour: null, image: (r.images ?? [])[0] ?? "", addedDaysAgo: null })
+        brief.pieces.unshift({ id: r.id, title: r.title, brand: r.brand, price: Number(r.price) || null, wasPrice: null, vibe: null, category: null, size: null, dotColour: null, seller: typeof (r.metrics as Record<string, unknown> | null)?.listing_seller_name === "string" ? String((r.metrics as Record<string, unknown>).listing_seller_name) : null, image: (r.images ?? [])[0] ?? "", addedDaysAgo: null })
       }
     }
   }
