@@ -59,7 +59,7 @@ export function buildReelArgs(input: { cards: string[]; music: string | null; ou
       o.motion === "push"
         ? `,scale=${REEL_WIDTH * 2}:${REEL_HEIGHT * 2},zoompan=z='1+0.06*on/${frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${REEL_WIDTH}x${REEL_HEIGHT}:fps=${REEL_FPS}`
         : `,fps=${REEL_FPS}`
-    filters.push(`[${n}:v]${fit}${motion},trim=duration=${o.secondsPerCard},setpts=PTS-STARTPTS,format=yuv420p[c${n}]`)
+    filters.push(`[${n}:v]${fit}${motion},trim=duration=${o.secondsPerCard},setpts=PTS-STARTPTS,fps=${REEL_FPS},settb=AVTB,format=yuv420p[c${n}]`)
   })
 
   let last = "c0"
