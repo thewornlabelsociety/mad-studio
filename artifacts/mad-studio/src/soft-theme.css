@@ -70,14 +70,22 @@
   border-radius: 0;
 }
 
-/* Option: a dark charcoal side menu with white words. Add the class "dark-menu" to <html>. */
+/* Dark charcoal side menu with bold white words (switched on in main.tsx with the class "dark-menu"). */
 :root.soft.dark-menu :where(aside[class*="bg-neutral-100"]) {
   background-color: #1c1a18;
   border-right-color: #1c1a18;
   color: #f4f1ec;
+  border-radius: 0;
 }
 :root.soft.dark-menu aside :where(a, button) {
-  color: rgba(244, 241, 236, 0.78);
+  color: #f4f1ec;
+  font-weight: 600;
+}
+:root.soft.dark-menu aside :where(a, button) :where(.font-medium) {
+  font-weight: 600;
+}
+:root.soft.dark-menu aside :where(span.text-neutral-500, p.text-neutral-500) {
+  color: rgba(244, 241, 236, 0.7);
 }
 :root.soft.dark-menu aside :where(a, button):hover {
   background-color: rgba(255, 255, 255, 0.08);

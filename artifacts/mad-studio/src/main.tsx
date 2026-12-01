@@ -7,7 +7,7 @@ import './index.css';
 import './soft-theme.css';
 
 // Mad Studio's softer look (rounded, crisp white, editorial headings). Remove to go back.
-document.documentElement.classList.add('soft');
+document.documentElement.classList.add('soft', 'dark-menu');
 
 createRoot(document.getElementById('root')!, {
   // Keeps caught errors off reportError(), which would raise the dev overlay.
