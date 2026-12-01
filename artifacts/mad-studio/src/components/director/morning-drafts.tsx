@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { directorApi, formatNzTime, GOAL_LABEL, type DirectorDraft, type DraftsResponse } from "@/lib/director/client"
 import { writeDirectorHandoff } from "@/lib/director/studio-handoff"
 import { wlsTemplateHref } from "@/lib/director/template-handoff"
+import { fudiPhotoHref } from "@/lib/director/fudi-photo-handoff"
 import { cn } from "@/lib/utils"
 
 const TWEAKS = ["Shorter", "More playful", "More Kiwi", "Different pieces", "Stronger hook"]
@@ -16,10 +17,13 @@ const TWEAKS = ["Shorter", "More playful", "More Kiwi", "Different pieces", "Str
 export function MorningDrafts({
   entityId,
   designedTemplates = false,
+  photoPosts = false,
   wide = false,
 }: {
   entityId: string
   designedTemplates?: boolean
+  /** FÜDI: drafts open in the photo maker (a feed photo with a line on it). */
+  photoPosts?: boolean
   /** Full width: drafts side by side instead of a column. */
   wide?: boolean
 }) {
@@ -101,7 +105,7 @@ export function MorningDrafts({
       ) : (
         <ul className={wide ? "grid gap-px bg-neutral-200 sm:grid-cols-2 xl:grid-cols-3 [&>li]:bg-mad-white" : "divide-y divide-neutral-200"}>
           {ready.map((draft) => (
-            <DraftCard key={draft.id} draft={draft} entityId={entityId} pieces={data.pieces} onChange={replace} designedTemplates={designedTemplates} />
+            <DraftCard key={draft.id} draft={draft} entityId={entityId} pieces={data.pieces} onChange={replace} designedTemplates={designedTemplates} photoPosts={photoPosts} />
           ))}
           {handled.map((draft) => (
             <li key={draft.id} className={cn("flex items-center gap-2 px-3 py-2 text-xs text-neutral-500", wide && "sm:col-span-full")}>
@@ -137,12 +141,14 @@ function DraftCard({
   pieces,
   onChange,
   designedTemplates,
+  photoPosts,
 }: {
   draft: DirectorDraft
   entityId: string
   pieces: DraftsResponse["pieces"]
   onChange: (draft: DirectorDraft) => void
   designedTemplates: boolean
+  photoPosts: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -165,6 +171,10 @@ function DraftCard({
       await directorApi.setStatus(draft.id, "approved")
       if (designedTemplates) {
         window.location.assign(wlsTemplateHref(entityId, draft))
+        return
+      }
+      if (photoPosts) {
+        window.location.assign(fudiPhotoHref(entityId, draft, pieces))
         return
       }
       writeDirectorHandoff(entityId, {
@@ -290,7 +300,7 @@ function DraftCard({
           disabled={busy !== null}
           className="inline-flex flex-1 items-center justify-center gap-1 border-2 border-mad-black bg-mad-black px-2 py-1.5 font-typewriter text-[0.7rem] font-bold tracking-wider text-mad-white uppercase disabled:opacity-60"
         >
-          {busy === "use" ? <Loader2 className="size-3 animate-spin" /> : <ArrowRight className="size-3" />} {designedTemplates ? "Make it" : "Use in Studio"}
+          {busy === "use" ? <Loader2 className="size-3 animate-spin" /> : <ArrowRight className="size-3" />} {designedTemplates || photoPosts ? "Make it" : "Use in Studio"}
         </button>
         <button
           type="button"

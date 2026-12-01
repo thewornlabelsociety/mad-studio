@@ -25,6 +25,7 @@ import PromoPage from "@/app/promo/page"
 import DatesPage from "@/app/dates/page"
 import ThemesPage from "@/app/themes/page"
 import WlsThisOrThatPage from "@/app/templates/wls-this-or-that/page"
+import FudiPhotoPage from "@/app/templates/fudi-photo/page"
 import TemplatesPage from "@/app/templates/page"
 import WlsDailyStoryPage from "@/app/templates/wls-daily-story/page"
 import WlsWeekOutfitsPage from "@/app/templates/wls-week-outfits/page"
@@ -158,6 +159,7 @@ function App() {
         <Route path="/templates/wls-inspo">{() => <PageLoader load={() => WlsInspoPage({ searchParams: query() })} />}</Route>
         <Route path="/templates/wls-edit">{() => <PageLoader load={() => WlsEditPage({ searchParams: query() })} />}</Route>
         <Route path="/templates/wls-this-or-that">{() => <PageLoader load={() => WlsThisOrThatPage({ searchParams: query() })} />}</Route>
+        <Route path="/templates/fudi-photo">{() => <PageLoader load={() => FudiPhotoPage({ searchParams: query() })} />}</Route>
         <Route path="/templates/wls-wants">{() => <PageLoader load={() => WlsWantsPage({ searchParams: query() })} />}</Route>
         <Route path="/templates/wls-announcement">{() => <PageLoader load={() => WlsAnnouncementPage({ searchParams: query() })} />}</Route>
         <Route path="/templates/wls-opening-hours">{() => <PageLoader load={() => WlsOpeningHoursPage({ searchParams: query() })} />}</Route>
