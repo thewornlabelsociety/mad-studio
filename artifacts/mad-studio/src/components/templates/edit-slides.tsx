@@ -329,11 +329,15 @@ export const EditPhotoSlide = forwardRef<
     brandName: string
     /** Same-origin photo. */
     photoUrl: string
+    /** Words over the photo, e.g. SHORTS, and a smaller line under it. */
+    headline?: string
+    line?: string
     /** 9:16 for Stories; 4:5 for the feed. */
     story?: boolean
     className?: string
   }
->(function EditPhotoSlide({ background, brandName, photoUrl, story = false, className }, ref) {
+>(function EditPhotoSlide({ background, brandName, photoUrl, headline = "", line = "", story = false, className }, ref) {
+  const hasWords = Boolean(headline.trim() || line.trim())
   return (
     <div ref={ref} className={className} style={{ ...frame(background, story ? "9 / 16" : "4 / 5"), isolation: "isolate" }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -349,6 +353,20 @@ export const EditPhotoSlide = forwardRef<
       <div style={{ position: "absolute", top: "6cqw", right: "6cqw", color: "#FFFFFF" }}>
         <Wordmark brandName={brandName} accent="#F1EADB" size={story ? 5 : 3.4} />
       </div>
+      {hasWords ? (
+        <>
+          {/* A shade from the bottom so the words read on any photo. */}
+          <div style={{ position: "absolute", inset: "auto 0 0", height: "48%", background: "linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.55))" }} />
+          <div style={{ position: "absolute", left: "7cqw", right: "7cqw", bottom: story ? "16cqw" : "8cqw", color: "#FFFFFF", textAlign: "center" }}>
+            {headline.trim() ? (
+              <p style={{ ...caps, fontWeight: 700, fontSize: `${story ? 13 : 11}cqw`, letterSpacing: "0.08em", lineHeight: 1 }}>{headline}</p>
+            ) : null}
+            {line.trim() ? (
+              <p style={{ ...caps, fontSize: `${story ? 3.6 : 3}cqw`, letterSpacing: "0.26em", marginTop: "3cqw", color: "#F1EADB" }}>{line}</p>
+            ) : null}
+          </div>
+        </>
+      ) : null}
     </div>
   )
 })

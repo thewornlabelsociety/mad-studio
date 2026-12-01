@@ -93,6 +93,12 @@ export function wlsTemplateHref(entityId: string, draft: DirectorDraft): string 
       headline: (first && !first.item_id ? first.headline : draft.title).slice(0, 60),
     })
     writeJson(`${base}.slides`, draft.item_ids.map((id) => ({ kind: "piece", id })))
+    // Each piece card's small label from the draft's words for it, e.g. SWIMWEAR.
+    const eyebrows = readJson<Record<string, string>>(`${base}.eyebrows`) ?? {}
+    for (const slide of draft.slides) {
+      if (slide.item_id && slide.headline.trim() && slide.headline.length <= 24) eyebrows[slide.item_id] = slide.headline.trim()
+    }
+    writeJson(`${base}.eyebrows`, eyebrows)
     writeJson(editCaptionKey(entityId), fullCaption(draft))
     return `/templates/wls-edit?eid=${eid}`
   }
