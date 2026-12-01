@@ -1,4 +1,5 @@
 import { cookies, redirect } from "@/lib/next-compat"
+import { BrandTabs } from "@/components/layout/calendar-tabs"
 
 import {
   getAccessibleEntities,
@@ -68,6 +69,7 @@ export default async function HelpPage({ searchParams }: HelpPageProps) {
         ) : null
       }
     >
+      <BrandTabs entityId={activeSummary?.id ?? null} className="mb-3 rounded-md border" />
       <HelpCenter entityQuery={entityQuery} />
     </StudioAppShell>
   )

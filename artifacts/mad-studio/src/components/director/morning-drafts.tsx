@@ -13,7 +13,16 @@ import { cn } from "@/lib/utils"
 const TWEAKS = ["Shorter", "More playful", "More Kiwi", "Different pieces", "Stronger hook"]
 
 /** Today's posts, drafted each morning by the creative director. */
-export function MorningDrafts({ entityId, designedTemplates = false }: { entityId: string; designedTemplates?: boolean }) {
+export function MorningDrafts({
+  entityId,
+  designedTemplates = false,
+  wide = false,
+}: {
+  entityId: string
+  designedTemplates?: boolean
+  /** Full width: drafts side by side instead of a column. */
+  wide?: boolean
+}) {
   const [data, setData] = useState<DraftsResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [drafting, setDrafting] = useState(false)
@@ -90,12 +99,12 @@ export function MorningDrafts({ entityId, designedTemplates = false }: { entityI
           No drafts yet today. They're made each morning after new stock comes in, or press Draft now.
         </p>
       ) : (
-        <ul className="divide-y divide-neutral-200">
+        <ul className={wide ? "grid gap-px bg-neutral-200 sm:grid-cols-2 xl:grid-cols-3 [&>li]:bg-mad-white" : "divide-y divide-neutral-200"}>
           {ready.map((draft) => (
             <DraftCard key={draft.id} draft={draft} entityId={entityId} pieces={data.pieces} onChange={replace} designedTemplates={designedTemplates} />
           ))}
           {handled.map((draft) => (
-            <li key={draft.id} className="flex items-center gap-2 px-3 py-2 text-xs text-neutral-500">
+            <li key={draft.id} className={cn("flex items-center gap-2 px-3 py-2 text-xs text-neutral-500", wide && "sm:col-span-full")}>
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-semibold">{draft.status === "approved" ? "Used" : "Skipped"}:</span> {draft.title}
               </span>

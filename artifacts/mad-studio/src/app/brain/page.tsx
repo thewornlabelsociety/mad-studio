@@ -1,4 +1,5 @@
 import { cookies, redirect } from "@/lib/next-compat"
+import { BrandTabs } from "@/components/layout/calendar-tabs"
 
 import {
   getAccessibleEntities,
@@ -124,6 +125,7 @@ export default async function BrainPage({ searchParams }: BrainPageProps) {
         ) : null
       }
     >
+      <BrandTabs entityId={activeSummary.id} className="mb-3 rounded-md border" />
       <BrainLab
         entity={entity}
         documents={(documents ?? []) as BrainDocument[]}

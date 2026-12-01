@@ -1,4 +1,5 @@
 import { cookies, redirect } from "@/lib/next-compat"
+import { BrandTabs } from "@/components/layout/calendar-tabs"
 
 import {
   getAccessibleEntities,
@@ -87,6 +88,7 @@ export default async function SocialSettingsPage({
         ) : null
       }
     >
+      <BrandTabs entityId={activeEntity.id} className="mb-3 rounded-md border" />
         <section className="border-b-2 border-mad-black pb-3">
           <p className="font-typewriter text-[0.75rem] font-bold tracking-widest text-mad-vermillion uppercase">
             Settings · Social
