@@ -107,6 +107,7 @@ const TEMPLATE_SCREENS = [
   "/templates/wls-wants",
   "/templates/wls-edit",
   "/templates/wls-three-ways",
+  "/templates/wls-this-or-that",
   "/templates/wls-staff-outfit",
   "/templates/wls-announcement",
   "/templates/wls-opening-hours",

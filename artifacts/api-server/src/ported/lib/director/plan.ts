@@ -85,6 +85,14 @@ const draftSchema = z.object({
 
 const planSchema = z.object({ drafts: z.array(draftSchema) })
 
+/** Themes whose template needs pieces laid out a particular way. */
+const THEME_HINTS: Record<string, string> = {
+  this_or_that:
+    "Slide 1: an opening line with item_id null. Then 2 to 4 rounds, each two slides in a row: piece A then piece B, the same kind of piece (two jackets, two dresses) in different looks. Last slide: ask people to comment A or B, item_id null.",
+  dot_specials: "Slide 1 names this week's dot and discount. Then pieces wearing that dot. The template works out the prices, so don't put prices in the words.",
+  three_ways: "Slide 1 is the hero piece. The template styles it three ways; other slides are optional.",
+}
+
 const SLIDE_RULES: Record<ThemeFormat, string> = {
   carousel: "4 to 7 slides. Slide 1 is the hook. The last slide is the call to action.",
   story: "2 to 5 frames, very few words each.",
@@ -117,7 +125,7 @@ function slotPrompt(slots: ReturnType<typeof pickSlots<ThemeRow>>, brief: Brief)
       `${n + 1}. theme_key "${s.theme.key}": ${s.theme.name} (${s.theme.goal}, ${s.theme.format})`,
       `   About: ${s.theme.about}`,
       `   Why today: ${s.why}`,
-      `   Slides: ${SLIDE_RULES[s.theme.format]}`,
+      `   Slides: ${THEME_HINTS[s.theme.key] ?? SLIDE_RULES[s.theme.format]}`,
       s.theme.preferred_hour != null ? `   Post at ${s.theme.preferred_hour}:00 unless the brief says otherwise.` : "   Pick the best NZ time for this audience.",
     ].join("\n")),
     "",

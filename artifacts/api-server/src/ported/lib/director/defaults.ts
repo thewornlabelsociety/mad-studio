@@ -45,7 +45,7 @@ const t = (s: Partial<ThemeSeed> & Pick<ThemeSeed, "key" | "name" | "goal" | "ab
 
 const WORN_LABEL: ThemeSeed[] = [
   // Sell
-  t({ key: "dot_specials", name: "Dot Specials", goal: "sell", about: "This week's dot colours and their discounts, with pieces wearing them.", format: "story", template_slug: "wls-specials", every_days: 7, preferred_weekdays: [TUE], preferred_hour: 8 }),
+  t({ key: "dot_specials", name: "Dot Specials", goal: "sell", about: "This week's dot colours and their discounts, with pieces wearing them. The template fills the pieces and prices itself.", format: "story", template_slug: "wls-specials", every_days: 7, preferred_weekdays: [TUE], preferred_hour: 8 }),
   t({ key: "designer_archive", name: "Designer archive drop", goal: "sell", about: "One hero designer piece with editorial stills and a little scarcity.", every_days: 7, preferred_weekdays: [SAT], preferred_hour: 9 }),
   t({ key: "shop_by_vibe", name: "Shop by vibe edit", goal: "sell", about: "Six pieces from one vibe, like Quiet Luxury or Street Archive.", template_slug: "wls-edit", every_days: 7, preferred_weekdays: [SAT] }),
   t({ key: "sale_rack", name: "Sale rack", goal: "sell", about: "Pieces on the $20 rack, refreshed.", format: "story", template_slug: "wls-sale-rack", every_days: 7, preferred_weekdays: [THU] }),
@@ -55,7 +55,7 @@ const WORN_LABEL: ThemeSeed[] = [
   t({ key: "seller_spotlight", name: "Seller spotlight", goal: "inspire", about: "One marketplace seller and their best pieces.", every_days: 7, preferred_weekdays: [WED], preferred_hour: 12 }),
   t({ key: "backroom", name: "Backroom for stores", goal: "sell", about: "The back office for vintage and consignment stores, synced to WLS. Sells Backroom to store owners.", every_days: 14 }),
   // Talk
-  t({ key: "this_or_that", name: "This or that", goal: "talk", about: "Story poll between two pieces; results the next day.", format: "story", every_days: 7, autopilot: "finish" }),
+  t({ key: "this_or_that", name: "This or that", goal: "talk", about: "Two pieces side by side, round by round: people comment A or B, or vote on the Story poll.", format: "carousel", template_slug: "wls-this-or-that", every_days: 7, autopilot: "finish" }),
   t({ key: "guess_the_label", name: "Guess the label", goal: "talk", about: "Fabric close-up first, the full piece, then the reveal and price on the last slide.", every_days: 14 }),
   t({ key: "wants", name: "We're searching for", goal: "talk", about: "The shop's wants list, to bring in consignors.", format: "single", template_slug: "wls-wants", every_days: 7, preferred_weekdays: [SAT], preferred_hour: 11 }),
   t({ key: "rate_the_fit", name: "Rate the fit", goal: "talk", about: "A styled look with a slider sticker.", format: "story", every_days: 14, autopilot: "finish" }),

@@ -91,6 +91,15 @@ export const WLS_POST_TYPES: PostType[] = [
     Editor: editor(() => import("@/components/templates/wls-specials-workspace"), "WlsSpecialsWorkspace"),
   },
   {
+    id: "this-or-that",
+    title: "This or that",
+    detail: "Two pieces side by side: comment A or B",
+    icon: Users,
+    path: "/templates/wls-this-or-that",
+    hour: 19,
+    Editor: editor(() => import("@/components/templates/wls-this-or-that-workspace"), "WlsThisOrThatWorkspace"),
+  },
+  {
     id: "edit",
     title: "Themed edit",
     detail: "Race day, wedding guest: title, flatlay and pieces",

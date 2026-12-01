@@ -49,6 +49,12 @@ const TOOLS: Array<{ path: string; icon: LucideIcon; title: string; detail: stri
     detail: "Tuesday carousel and Stories from markdowns",
   },
   {
+    path: "/templates/wls-this-or-that",
+    icon: Columns2,
+    title: "This or that",
+    detail: "Two pieces side by side: comment A or B",
+  },
+  {
     path: "/templates/wls-specials",
     icon: CircleDot,
     title: "This week's specials",

@@ -14,9 +14,10 @@ const OWN_TEMPLATE: Record<string, string> = {
   week_of_outfits: "wls-week-outfits",
   inspo: "wls-inspo",
   wants: "wls-wants",
+  this_or_that: "wls-this-or-that",
 }
 
-const KNOWN_TEMPLATES = new Set(["wls-specials", "wls-sale-rack", "wls-three-ways", "wls-week-outfits", "wls-inspo", "wls-wants", "wls-edit", "wls-announcement"])
+const KNOWN_TEMPLATES = new Set(["wls-this-or-that", "wls-specials", "wls-sale-rack", "wls-three-ways", "wls-week-outfits", "wls-inspo", "wls-wants", "wls-edit", "wls-announcement"])
 
 /** Key the Edit template reads the draft caption from (see wls-edit-workspace). */
 export const editCaptionKey = (entityId: string) => `mad.editDraft.${entityId}.directorCaption`
@@ -57,6 +58,17 @@ export function wlsTemplateHref(entityId: string, draft: DirectorDraft): string 
     const first = draft.slides[0]
     if (first && !first.item_id) writeJson(`${base}.cover`, { kicker: first.subhead.slice(0, 30) || "One piece", title: first.headline.slice(0, 40) })
     return `/templates/wls-three-ways?eid=${eid}`
+  }
+
+  if (slug === "wls-this-or-that") {
+    // Rounds from the draft's pieces, two at a time; the template pairs its own when there are none.
+    const base = `mad.thisOrThat.${entityId}`
+    const ids = draft.item_ids
+    const pairs: string[][] = []
+    for (let i = 0; i + 1 < ids.length; i += 2) pairs.push([ids[i], ids[i + 1]])
+    writeJson(`${base}.pairs`, pairs)
+    writeJson(`${base}.directorCaption`, fullCaption(draft))
+    return `/templates/wls-this-or-that?eid=${eid}`
   }
 
   if (slug && slug !== "wls-edit" && slug !== "wls-announcement") {
