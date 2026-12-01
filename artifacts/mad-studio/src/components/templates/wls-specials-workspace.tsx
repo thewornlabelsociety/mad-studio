@@ -18,6 +18,7 @@ import { WORN_LABEL_TAG_COLORS } from "@/lib/social-creative/worn-label-promo-th
 import { formatSizeForText } from "@/lib/studio/canvas-size-tag-label"
 import { proxiedImageUrl, uploadRenderedPng } from "@/lib/studio/final-artwork"
 import { dotDiscountLine, parseDotDiscount, specialPrice } from "@/lib/templates/dot-specials"
+import { mondayOf, shopDotSpecials } from "@/lib/templates/shop-dot-calendar"
 import {
   bakeStoryPng,
   copyStoryLink,
@@ -38,6 +39,11 @@ type Props = {
   entityName: string
   industry?: string | null
   brandIdentity?: { visual_presets?: VisualPresets | null } | null
+}
+
+/** Today's date in New Zealand, YYYY-MM-DD. */
+function nzDate(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(new Date())
 }
 
 function money(value: number): string {
@@ -71,6 +77,33 @@ export function WlsSpecialsWorkspace({ entityId, entityName, industry = null, br
     cutoutIds: pieceIds,
   })
 
+  // Each new week, start from the shop's own dot calendar (the 50% dot first),
+  // so the colour and discount match the tags on the floor.
+  useEffect(() => {
+    const today = nzDate()
+    const week = mondayOf(today)
+    if (special.setAt && mondayOf(special.setAt) >= week) return
+    const dots = shopDotSpecials(today)
+    const pick = dots.find((d) => d.percent === 50) ?? dots[0]
+    if (!pick || !(pick.colour in WORN_LABEL_TAG_COLORS)) return
+    setSpecial({ ...special, color: pick.colour as typeof special.color, discount: `${pick.percent}% off`, when: "This week only" })
+    setPieceIds([])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // With nothing chosen yet, fill with priced pieces wearing this week's dot.
+  const autoFilledFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!loaded || loading || pieceIds.length > 0 || autoFilledFor.current === special.color) return
+    autoFilledFor.current = special.color
+    const colour = special.color.toLowerCase()
+    const matching = eligible
+      .filter((row) => row.price != null && (row.dotColour ?? "").trim().toLowerCase() === colour)
+      .slice(0, SPECIALS_MAX)
+      .map((row) => row.marketingEntityId)
+    if (matching.length > 0) setPieceIds(matching)
+  }, [loaded, loading, eligible, pieceIds.length, special.color, setPieceIds])
+
   // Kept pieces may have sold since: drop them.
   useEffect(() => {
     if (!loaded || loading || eligible.length === 0) return
@@ -95,6 +128,8 @@ export function WlsSpecialsWorkspace({ entityId, entityName, industry = null, br
       }),
     [pieceIds, stories, discount?.kind, discount?.value]
   )
+  // Chosen but not drawable (still loading, or no price): listed so they can be taken off.
+  const pendingIds = pieceIds.filter((id) => !pieces.some((item) => item.row.marketingEntityId === id))
   const waiting = pieces.filter((item) => !item.cutoutUrl && !cutoutFailed[item.row.marketingEntityId])
 
   /** Priced stock not already on the special, for the search panel. */
@@ -274,7 +309,7 @@ export function WlsSpecialsWorkspace({ entityId, entityName, industry = null, br
             <h2 id="specials-pieces" className="font-typewriter text-xs uppercase tracking-widest">
               On the special · {pieces.length}
             </h2>
-            {pieces.length > 0 ? (
+            {pieces.length + pendingIds.length > 0 ? (
               <ul className="grid gap-1.5">
                 {pieces.map((item) => (
                   <li key={item.row.marketingEntityId} className="flex items-center gap-2 border border-mad-black/20 bg-white px-2 py-1.5 text-xs">
@@ -296,9 +331,21 @@ export function WlsSpecialsWorkspace({ entityId, entityName, industry = null, br
                       onClick={() => setPieceIds(pieceIds.filter((id) => id !== item.row.marketingEntityId))}
                       title={`Take ${item.designer} off the special`}
                       aria-label={`Take ${item.designer} off the special`}
-                      className="grid size-6 shrink-0 place-items-center hover:bg-[#F4EFE6]"
+                      className="inline-flex shrink-0 items-center gap-1 border border-mad-black/30 px-1.5 py-0.5 hover:border-mad-black hover:bg-[#F4EFE6]"
                     >
-                      <X className="size-3.5" aria-hidden />
+                      <X className="size-3.5" aria-hidden /> Remove
+                    </button>
+                  </li>
+                ))}
+                {pendingIds.map((id) => (
+                  <li key={id} className="flex items-center gap-2 border border-dashed border-mad-black/20 bg-white px-2 py-1.5 text-xs text-mad-black/60">
+                    <span className="min-w-0 flex-1 truncate">{eligible.find((row) => row.marketingEntityId === id)?.title ?? "Loading piece"}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPieceIds(pieceIds.filter((other) => other !== id))}
+                      className="inline-flex shrink-0 items-center gap-1 border border-mad-black/30 px-1.5 py-0.5 hover:border-mad-black"
+                    >
+                      <X className="size-3.5" aria-hidden /> Remove
                     </button>
                   </li>
                 ))}
