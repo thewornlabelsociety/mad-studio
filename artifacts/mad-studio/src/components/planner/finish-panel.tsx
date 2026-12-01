@@ -104,6 +104,8 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
   const [reelUrl, setReelUrl] = useState<string | null>(null)
   const [reelOn, setReelOn] = useState(false)
   const [makingReel, setMakingReel] = useState(false)
+  const [reelTransition, setReelTransition] = useState<"fade" | "slide">("fade")
+  const [reelPace, setReelPace] = useState(2.6)
 
   useEffect(() => {
     open = (next) => {
@@ -153,7 +155,12 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
       const response = await fetch("/api/reels/render", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ entityId: request.entityId, cardUrls: cards.slice(0, 12) }),
+        body: JSON.stringify({
+          entityId: request.entityId,
+          cardUrls: cards.slice(0, 12),
+          transition: reelTransition,
+          secondsPerCard: reelPace,
+        }),
       })
       const body = (await response.json().catch(() => ({}))) as { url?: string; error?: string }
       if (!response.ok || !body.url) throw new Error(body.error ?? "Couldn't make the reel.")
@@ -314,6 +321,30 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
 
               <div className="grid gap-1.5">
                 <span className={label}>Reel</span>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span className="flex" role="group" aria-label="Between cards">
+                    {(["fade", "slide"] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={reelTransition === t}
+                        onClick={() => setReelTransition(t)}
+                        className={cn("-ml-0.5 border-2 border-mad-black px-2.5 py-1 first:ml-0", reelTransition === t ? "bg-mad-black text-mad-white" : "hover:bg-[#F4EFE6]")}
+                      >
+                        {t === "fade" ? "Fade" : "Slide"}
+                      </button>
+                    ))}
+                  </span>
+                  <label className="flex items-center gap-1.5">
+                    Each card
+                    <select value={reelPace} onChange={(e) => setReelPace(Number(e.target.value))} className="border-2 border-mad-black bg-mad-white px-1.5 py-1">
+                      <option value={2}>2 seconds</option>
+                      <option value={2.6}>2.5 seconds</option>
+                      <option value={3.5}>3.5 seconds</option>
+                      <option value={5}>5 seconds</option>
+                    </select>
+                  </label>
+                </div>
                 {reelUrl ? (
                   <div className="flex items-start gap-3">
                     <video src={reelUrl} controls playsInline muted className="h-56 w-auto border-2 border-mad-black bg-black" />

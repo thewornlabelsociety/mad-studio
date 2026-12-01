@@ -15,6 +15,10 @@ it("overlaps cards by the fade and chains crossfades", () => {
   assert.ok(!args.includes("[aout]"))
   // Every still is read at the reel's frame rate, so each card lasts its full time.
   assert.equal(args.filter((a) => a === "-framerate").length, 3)
+  // Held still by default, so the words stay crisp.
+  assert.ok(!graph.includes("zoompan"))
+  const slide = buildReelArgs({ cards: ["a.png", "b.png"], music: null, out: "o.mp4", options: { ...DEFAULT_REEL, transition: "slide" } })
+  assert.ok(slide[slide.indexOf("-filter_complex") + 1].includes("transition=slideleft"))
 })
 
 it("fades the music out at the end", () => {

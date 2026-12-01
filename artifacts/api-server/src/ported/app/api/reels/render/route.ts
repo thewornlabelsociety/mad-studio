@@ -21,6 +21,7 @@ const bodySchema = z.object({
   musicUrl: z.string().url().nullable().optional(),
   secondsPerCard: z.number().min(1.2).max(6).optional(),
   motion: z.enum(["push", "still"]).optional(),
+  transition: z.enum(["fade", "slide"]).optional(),
 })
 
 /** Only files from this project's own public storage: never fetch arbitrary URLs. */
@@ -46,7 +47,7 @@ async function fetchBytes(url: string, limit: number): Promise<Buffer> {
 export async function POST(request: Request) {
   const parsed = bodySchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return HttpResponse.json({ error: "Send the cards to put in the reel." }, { status: 400 })
-  const { entityId, cardUrls, musicUrl, secondsPerCard, motion } = parsed.data
+  const { entityId, cardUrls, musicUrl, secondsPerCard, motion, transition } = parsed.data
   if (![...cardUrls, ...(musicUrl ? [musicUrl] : [])].every(isOwnStorage)) {
     return HttpResponse.json({ error: "Cards and music must come from Mad Studio's own storage." }, { status: 400 })
   }
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
   try {
     const cards = await Promise.all(cardUrls.map((url) => fetchBytes(url, MAX_CARD_BYTES)))
     const music = musicUrl ? await fetchBytes(musicUrl, MAX_MUSIC_BYTES) : null
-    const mp4 = await renderReel({ cards, music, options: { secondsPerCard, motion } })
+    const mp4 = await renderReel({ cards, music, options: { secondsPerCard, motion, transition } })
 
     const admin = createAdminClient()
     const path = `media/${entityId}/reel_${Date.now()}.mp4`

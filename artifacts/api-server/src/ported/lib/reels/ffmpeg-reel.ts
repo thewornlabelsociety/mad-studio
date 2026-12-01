@@ -26,15 +26,19 @@ export const REEL_HEIGHT = 1920
 export const REEL_FPS = 30
 
 export type ReelMotion = "push" | "still"
+export type ReelTransition = "fade" | "slide"
 export type ReelOptions = {
   /** Seconds each card is on screen, crossfade included. */
   secondsPerCard: number
   /** Crossfade length in seconds. */
   fadeSeconds: number
   motion: ReelMotion
+  /** How one card gives way to the next. */
+  transition: ReelTransition
 }
 
-export const DEFAULT_REEL: ReelOptions = { secondsPerCard: 2.6, fadeSeconds: 0.45, motion: "push" }
+// Cards hold still: a zoom makes small type shimmer as it moves across pixels.
+export const DEFAULT_REEL: ReelOptions = { secondsPerCard: 2.6, fadeSeconds: 0.45, motion: "still", transition: "fade" }
 
 /** Total length: cards overlap by the fade. */
 export function reelDuration(cards: number, o: ReelOptions): number {
@@ -66,7 +70,7 @@ export function buildReelArgs(input: { cards: string[]; music: string | null; ou
   for (let n = 1; n < cards.length; n++) {
     const offset = (n * (o.secondsPerCard - o.fadeSeconds)).toFixed(3)
     const label = n === cards.length - 1 ? "vout" : `x${n}`
-    filters.push(`[${last}][c${n}]xfade=transition=fade:duration=${o.fadeSeconds}:offset=${offset}[${label}]`)
+    filters.push(`[${last}][c${n}]xfade=transition=${o.transition === "slide" ? "slideleft" : "fade"}:duration=${o.fadeSeconds}:offset=${offset}[${label}]`)
     last = label
   }
   if (cards.length === 1) filters.push(`[c0]null[vout]`)
