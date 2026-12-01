@@ -108,3 +108,36 @@
 :root.soft :where([role="group"][class*="border"] > button):not([data-artwork] *) {
   border-radius: 0;
 }
+
+/* Card heading bars: dark charcoal with white words, like the side menu.
+   Lime (anything AI) stays lime; other buttons sit on it as white boxes. */
+:root.soft :where([data-card-head]) {
+  background-color: #1c1a18;
+  color: #ffffff;
+  border-bottom-color: #1c1a18;
+}
+:root.soft :where([data-card-head="inset"]) {
+  margin: -0.75rem -0.75rem 0;
+  padding: 0.75rem;
+}
+:root.soft [data-card-head] :where(h2, h3, p, span:not(button span)) {
+  color: #ffffff;
+}
+:root.soft [data-card-head] :where(.text-mad-vermillion, [data-card-sub]) {
+  color: rgba(255, 255, 255, 0.68);
+}
+:root.soft [data-card-head] :where(a, button, [role="group"]):not(.bg-mad-lime):not(.bg-mad-black) {
+  background-color: #ffffff;
+  color: #111111;
+  border-color: #ffffff;
+}
+:root.soft [data-card-head] :where(.bg-mad-black) {
+  border-color: #ffffff;
+}
+:root.soft [data-card-head] :where(.bg-mad-lime) {
+  border-color: #ccff00;
+  color: #111111;
+}
+:root.soft :where(section:has(> [data-card-head])) {
+  overflow: hidden;
+}

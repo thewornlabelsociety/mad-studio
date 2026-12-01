@@ -63,7 +63,7 @@ export function MorningDrafts({
 
   return (
     <section className="border-2 border-mad-black bg-mad-white shadow-keycap-sm">
-      <div className="flex items-center justify-between gap-2 border-b-2 border-mad-black px-3 py-2">
+      <div data-card-head className="flex items-center justify-between gap-2 border-b-2 border-mad-black px-3 py-2">
         <div className="min-w-0">
           <p className="font-typewriter text-[0.7rem] font-bold tracking-widest text-mad-vermillion uppercase">Creative director</p>
           <h2 className="font-typewriter text-xs font-bold tracking-wide uppercase">Morning drafts</h2>

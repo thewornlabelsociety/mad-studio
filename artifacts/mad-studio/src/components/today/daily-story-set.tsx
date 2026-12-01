@@ -487,12 +487,12 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
   let lastSection = ""
   return (
     <section aria-labelledby="daily-set-heading" className="grid gap-3 border-2 border-mad-black bg-white p-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div data-card-head="inset" className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 id="daily-set-heading" className="flex items-center gap-1.5 font-typewriter text-xs font-bold uppercase tracking-widest">
             <Sparkles className="size-3.5" aria-hidden /> Today&apos;s Story set
           </h2>
-          <p className="mt-0.5 text-xs text-mad-black/60">
+          <p className="mt-0.5 text-xs text-mad-black/60" data-card-sub>
             {included.length} frames · Instagram and Facebook Stories · {status}
           </p>
         </div>
