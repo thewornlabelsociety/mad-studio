@@ -113,7 +113,7 @@ export function ComingUp({
     return (
       <section aria-labelledby="coming-up-heading" className="border-2 border-mad-black bg-white p-3">
         <div data-card-head="inset" className="flex items-center justify-between gap-2">
-          <h2 id="coming-up-heading" className="flex items-center gap-1.5 font-typewriter text-xs uppercase tracking-widest">
+          <h2 id="coming-up-heading" className="flex items-center gap-1.5 font-typewriter text-xs font-bold uppercase tracking-widest">
             <CalendarDays className="size-3.5" aria-hidden />
             Coming up
           </h2>
@@ -145,7 +145,7 @@ export function ComingUp({
 
   return (
     <section aria-labelledby="coming-up-heading" className="grid gap-2">
-      <h2 id="coming-up-heading" className="flex items-center gap-1.5 font-typewriter text-xs uppercase tracking-widest">
+      <h2 id="coming-up-heading" className="flex items-center gap-1.5 font-typewriter text-xs font-bold uppercase tracking-widest">
         <CalendarDays className="size-3.5" aria-hidden />
         Coming up in NZ
       </h2>
