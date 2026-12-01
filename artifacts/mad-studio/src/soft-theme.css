@@ -69,3 +69,33 @@
   border-right: 1.5px solid #111111;
   border-radius: 0;
 }
+
+/* Dark charcoal side menu with bold white words (switched on in main.tsx with the class "dark-menu"). */
+:root.soft.dark-menu :where(aside[class*="bg-neutral-100"]) {
+  background-color: #1c1a18;
+  border-right-color: #1c1a18;
+  color: #f4f1ec;
+  border-radius: 0;
+}
+:root.soft.dark-menu aside :where(a, button) {
+  color: #f4f1ec;
+  font-weight: 600;
+}
+:root.soft.dark-menu aside :where(a, button) :where(.font-medium) {
+  font-weight: 600;
+}
+:root.soft.dark-menu aside :where(span.text-neutral-500, p.text-neutral-500) {
+  color: rgba(244, 241, 236, 0.7);
+}
+:root.soft.dark-menu aside :where(a, button):hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+:root.soft.dark-menu aside :where(a[aria-current="page"]) {
+  background-color: #ccff00;
+  color: #111111;
+  box-shadow: none;
+}
+:root.soft.dark-menu aside :where(.border-t) {
+  border-color: rgba(255, 255, 255, 0.12);
+}
