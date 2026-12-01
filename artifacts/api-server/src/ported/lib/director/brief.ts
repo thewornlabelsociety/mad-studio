@@ -7,6 +7,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { brandKindOf, defaultFactsFor, type BrandKind } from "./defaults.ts"
+import { shopDotSpecials } from "./dots.ts"
 import { nzDateKey, nzSeason, upcomingKeyDates, type KeyDate } from "./schedule.ts"
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -50,6 +51,8 @@ export type Brief = {
   localContext: string[]
   wants: string[]
   facts: string[]
+  /** Worn Label: this week's dot specials from the shop calendar, e.g. "Orange dot: 50% off". */
+  dotsThisWeek: string[]
   pieces: BriefPiece[]
   recentPosts: BriefPost[]
   keyDates: KeyDate[]
@@ -200,6 +203,9 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
     localContext: strs(entity.local_context),
     wants: strs(identity.wants_list),
     facts: ownFacts.length > 0 ? ownFacts : defaultFactsFor(kind),
+    dotsThisWeek: kind === "worn_label"
+      ? shopDotSpecials(nzNow).map((d) => `${d.colour.charAt(0)}${d.colour.slice(1).toLowerCase()} dot: ${d.percent}% off`)
+      : [],
     pieces,
     recentPosts,
     keyDates: upcomingKeyDates(now, 28),
@@ -267,6 +273,7 @@ export function briefToText(b: Brief): string {
     "## Facts to get right (never contradict, never add offers that aren't here)",
     list(b.facts),
     "",
+    b.dotsThisWeek.length ? `## This week's dot specials (in store and online)\n${list(b.dotsThisWeek)}\n` : "",
     "## Local context",
     list(b.localContext),
     b.wants.length ? `\nWants list (pieces the shop is looking for): ${b.wants.join(", ")}` : "",

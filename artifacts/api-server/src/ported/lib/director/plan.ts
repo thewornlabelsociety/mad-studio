@@ -92,11 +92,19 @@ const NEEDS_SELLER_PIECES = new Set(["seller_spotlight"])
 const THEME_HINTS: Record<string, string> = {
   this_or_that:
     "Slide 1: an opening line with item_id null. Then 2 to 4 rounds, each two slides in a row: piece A then piece B, the same kind of piece (two jackets, two dresses) in different looks. Last slide: ask people to comment A or B, item_id null.",
-  dot_specials: "Slide 1 names this week's dot and discount. Then pieces wearing that dot. The template works out the prices, so don't put prices in the words.",
+  dot_specials: "Slide 1 names this week's dot specials exactly as listed under 'This week's dot specials'. Then pieces wearing those dots. The template works out the prices, so don't put prices in the words. Never say 'certain dots'.",
   seller_spotlight:
     "Feature ONE marketplace seller: only pieces 'sold by marketplace seller' with that same name. Slide 1 names the seller. End by inviting people to shop their pieces and to sell their own on Worn Label.",
   three_ways: "Slide 1 is the hero piece. The template styles it three ways; other slides are optional.",
 }
+
+/**
+ * Worn Label drafts open in the designed templates (The Edit, the editorial card):
+ * a title card, then one designed card per piece that already shows the brand,
+ * size and price. Slides in between with no piece are dropped, so don't write them.
+ */
+const WLS_DESIGNED_SLIDES =
+  "Slide 1: the title card, item_id null: a headline of 2 to 5 words and a short line under it. Then one slide per piece (2 to 8 pieces): headline is a 1 to 3 word label for that card (e.g. Swimwear, The jacket, Day to night), subhead one short line. No other text-only slides, and no prices or sizes in the slide words (the cards show them). If there are no fitting pieces, write a words-only post: 2 to 5 slides, all item_id null, short lines."
 
 const SLIDE_RULES: Record<ThemeFormat, string> = {
   carousel: "4 to 7 slides. Slide 1 is the hook. The last slide is the call to action.",
@@ -119,6 +127,7 @@ function systemPrompt(brief: Brief): string {
     "Think about the grid: vary the look across the day's drafts so the feed doesn't show three of the same thing in a row.",
     "Captions: under 450 characters, line breaks allowed, hashtags go in the hashtags list only.",
     "Hashtags: lowercase, no #, specific to NZ and the post, at most 8.",
+    "Write brand names the way the brand does (Levi's, not Levis). Keep it editorial and calm: no hype words, no 'cheap', no countdown pressure.",
   ].join("\n")
 }
 
@@ -131,7 +140,7 @@ function slotPrompt(slots: ReturnType<typeof pickSlots<ThemeRow>>, brief: Brief)
       `${n + 1}. theme_key "${s.theme.key}": ${s.theme.name} (${s.theme.goal}, ${s.theme.format})`,
       `   About: ${s.theme.about}`,
       `   Why today: ${s.why}`,
-      `   Slides: ${THEME_HINTS[s.theme.key] ?? SLIDE_RULES[s.theme.format]}`,
+      `   Slides: ${THEME_HINTS[s.theme.key] ?? (brief.kind === "worn_label" ? WLS_DESIGNED_SLIDES : SLIDE_RULES[s.theme.format])}`,
       s.theme.preferred_hour != null ? `   Post at ${s.theme.preferred_hour}:00 unless the brief says otherwise.` : "   Pick the best NZ time for this audience.",
     ].join("\n")),
     "",
@@ -281,7 +290,7 @@ export async function reviseDraft(supabase: SupabaseClient, draftId: string, ins
       "",
       `# The slot: theme_key "${theme.key}": ${theme.name} (${theme.goal}, ${theme.format})`,
       `About: ${theme.about || "(custom)"}`,
-      `Slides: ${SLIDE_RULES[theme.format] ?? SLIDE_RULES.carousel}`,
+      `Slides: ${THEME_HINTS[theme.key] ?? (brief.kind === "worn_label" ? WLS_DESIGNED_SLIDES : SLIDE_RULES[theme.format] ?? SLIDE_RULES.carousel)}`,
       "",
       "# The current draft",
       JSON.stringify({ title: current.title, hook: current.hook, slides: current.slides, caption: current.caption, hashtags: current.hashtags }, null, 1),
