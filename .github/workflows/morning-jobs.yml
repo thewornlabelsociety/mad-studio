@@ -1,0 +1,34 @@
+# Every morning: pull new Worn Label stock, draft the day's posts, then update
+# post results. Runs from GitHub because the Replit app can't also host a
+# scheduled job. Needs the repo secret CRON_SECRET (same value as in Replit).
+# Nothing here posts anything: drafts wait on Today for approval.
+name: Morning jobs
+
+on:
+  schedule:
+    # 16:45 UTC is 5:45am NZ summer time (4:45am in winter).
+    - cron: "45 16 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  morning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      APP: https://madstudio.nz
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Check the secret is set
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Add CRON_SECRET under Settings > Secrets and variables > Actions." >&2
+            exit 1
+          fi
+      - name: Pull new stock
+        run: curl -fsS --max-time 600 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/pull-arrivals"
+      - name: Draft today's posts
+        if: always()
+        run: curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/director"
+      - name: Update post results
+        if: always()
+        run: curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/sync-metrics"
