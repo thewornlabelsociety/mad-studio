@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react"
-import { ArrowRight, Check, ImageOff, Loader2, Megaphone, Plus, Save, Share2, X } from "lucide-react"
+import { ArrowRight, Check, ImageOff, ImagePlus, Loader2, Megaphone, Plus, Save, Share2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { useSlidesOut } from "@/components/planner/day-draft-target"
@@ -15,7 +15,9 @@ import { resolveVisualPresets } from "@/lib/brands/visual-presets"
 import type { VisualPresets, WantsItem } from "@/lib/entities/dna-schema"
 import { completeActiveStep } from "@/lib/planner/campaign-progress"
 import { uploadRenderedPng } from "@/lib/studio/final-artwork"
+import { proxiedPhotoUrl, shrinkPhoto, uploadPhoto } from "@/lib/templates/upload-photo"
 import { bakeStoryPng, shareOrDownloadStory } from "@/lib/templates/use-kit-stories"
+import { useRememberedState } from "@/lib/use-remembered-state"
 import { isWornLabelFashionEntity } from "@/lib/templates/wls-daily-story"
 import { calloutToWants, formatCalloutDate, proxiedCalloutPhoto, type ShopCallout } from "@/lib/shop/shop-callouts"
 import { cn } from "@/lib/utils"
@@ -54,7 +56,24 @@ export function WlsWantsWorkspace({ entityId, entityName, industry = null, brand
   // Opened from a shop call-out (Today card): its types, photos and caption.
   const [callout, setCallout] = useState<ShopCallout | null>(null)
   const [photoIndex, setPhotoIndex] = useState<number | null>(null)
-  const photoUrl = callout && photoIndex != null && callout.images[photoIndex] ? proxiedCalloutPhoto(callout.images[photoIndex], entityId) : null
+  // A photo of your own behind the words, kept on this device.
+  const [ownPhoto, setOwnPhoto] = useRememberedState<string | null>(`mad.wants.${entityId}.photo`, null)
+  const [uploading, setUploading] = useState(false)
+  const calloutPhoto = callout && photoIndex != null && callout.images[photoIndex] ? proxiedCalloutPhoto(callout.images[photoIndex], entityId) : null
+  const photoUrl = ownPhoto ?? calloutPhoto
+
+  async function addOwnPhoto(file: File | undefined) {
+    if (!file) return
+    setUploading(true)
+    try {
+      const url = await uploadPhoto(await shrinkPhoto(file), entityId)
+      setOwnPhoto(proxiedPhotoUrl(url, entityId))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't add the photo.")
+    } finally {
+      setUploading(false)
+    }
+  }
 
   useEffect(() => {
     const id = Number(new URLSearchParams(window.location.search).get("callout"))
@@ -315,6 +334,34 @@ export function WlsWantsWorkspace({ entityId, entityName, industry = null, brand
               <Plus className="size-3.5" aria-hidden /> Add a line
             </button>
           ) : null}
+          <div className="grid gap-1.5">
+            <span className="font-typewriter text-xs uppercase tracking-widest">Photo behind the words</span>
+            <div className="flex items-center gap-2">
+              {ownPhoto ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={ownPhoto} alt="Your photo" className="h-14 w-11 border border-mad-black/30 object-cover" />
+              ) : null}
+              <label className="inline-flex cursor-pointer items-center gap-1.5 border-2 border-mad-black px-3 py-1.5 text-xs">
+                {uploading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <ImagePlus className="size-3.5" aria-hidden />}
+                {ownPhoto ? "Change photo" : "Add a photo"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  disabled={uploading}
+                  onChange={(event) => {
+                    void addOwnPhoto(event.target.files?.[0])
+                    event.target.value = ""
+                  }}
+                />
+              </label>
+              {ownPhoto ? (
+                <button type="button" onClick={() => setOwnPhoto(null)} className="inline-flex items-center gap-1 text-xs underline underline-offset-2">
+                  <X className="size-3.5" aria-hidden /> Remove
+                </button>
+              ) : null}
+            </div>
+          </div>
           <label className="grid gap-1.5">
             <span className="font-typewriter text-xs uppercase tracking-widest">Sign-off</span>
             <input
