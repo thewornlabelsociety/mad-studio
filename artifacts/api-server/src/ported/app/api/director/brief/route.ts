@@ -30,6 +30,10 @@ export async function GET(request: Request) {
       lessons: brief.lessons,
       best: brief.performance.best,
       text: briefToText(brief),
+      // FÜDI: what's on now, for the photo maker's photo picker.
+      photos: brief.kind === "fudi"
+        ? brief.pieces.map((p) => ({ id: p.id, title: p.title, image: p.image, place: p.fudi?.place ?? null, type: p.fudi?.type ?? null }))
+        : [],
     })
   } catch (error) {
     return HttpResponse.json({ error: errorMessage(error, "Couldn't read the briefing.") }, { status: 500 })

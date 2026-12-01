@@ -29,6 +29,7 @@ import { ShopCalloutCard } from "@/components/today/shop-callout-card"
 import { TodayAlerts, TodayFeedPost } from "@/components/today/today-feed-post"
 import { TodayActionDeck } from "@/components/today/action-deck"
 import { isWornLabelFashionEntity } from "@/lib/templates/wls-daily-story"
+import { isFudiStudioEntity } from "@/lib/studio/fudi-tracks"
 import { TodayChecklist } from "@/components/today/today-checklist"
 import { createClient } from "@/lib/supabase/client"
 import { ENTITY_COOKIE } from "@/lib/types"
@@ -207,6 +208,7 @@ export default async function TodayPage({ searchParams }: TodayPageProps) {
     name: activeEntity.name,
     industry: activeEntity.industry,
   })
+  const isFudi = isFudiStudioEntity({ name: activeEntity.name, industry: activeEntity.industry ?? "" })
   const storyBrandIdentity =
     entityRow?.brand_identity &&
     typeof entityRow.brand_identity === "object" &&
@@ -282,7 +284,7 @@ export default async function TodayPage({ searchParams }: TodayPageProps) {
         <>
           <div className="min-h-0 flex-1 overflow-y-auto md:hidden">
             <div className="mx-3 mt-3">
-              <MorningDrafts entityId={activeEntityId} />
+              <MorningDrafts entityId={activeEntityId} photoPosts={isFudi} />
             </div>
             <TodayChecklist
               entityId={activeEntityId}

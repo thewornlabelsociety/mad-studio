@@ -68,14 +68,16 @@ const WORN_LABEL: ThemeSeed[] = [
 ]
 
 const FUDI: ThemeSeed[] = [
-  t({ key: "deals", name: "Deals and cabinet drops", goal: "sell", about: "Today's deals from venues on FÜDI: what, where, until when.", format: "story", every_days: 1 }),
-  t({ key: "lunch_craving", name: "Lunch Craving", goal: "sell", about: "One dish or deal that solves lunch now.", format: "story", every_days: 1, preferred_hour: 11 }),
-  t({ key: "knock_off", name: "Knock-off drinks", goal: "sell", about: "Friday happy hours and end-of-week specials.", format: "story", every_days: 7, preferred_weekdays: [FRI], preferred_hour: 15 }),
-  t({ key: "this_weekend", name: "This weekend", goal: "inspire", about: "Events on this weekend: markets, tastings, gigs, pop-ups.", every_days: 7, preferred_weekdays: [THU] }),
-  t({ key: "weekend_hitlist", name: "Weekend hitlist", goal: "inspire", about: "Local spots worth the drive this weekend.", every_days: 7, preferred_weekdays: [FRI], preferred_hour: 11 }),
-  t({ key: "exchange", name: "Fresh from the exchange", goal: "talk", about: "Homegrown food and local exchange listings.", every_days: 7 }),
-  t({ key: "hidden_gems", name: "Hidden gems", goal: "inspire", about: "The local spot people keep driving past.", every_days: 14, preferred_weekdays: [SUN] }),
-  t({ key: "for_venues", name: "For venues", goal: "sell", about: "Why venues list on FÜDI: turn local customers into regulars.", every_days: 14, preferred_weekdays: [TUE] }),
+  // Diners: reasons to open the app
+  t({ key: "deal_today", name: "Today's deal", goal: "sell", about: "One current deal from the feed: its photo with a short line on it, then what, where and until when.", format: "story", every_days: 2, preferred_hour: 11 }),
+  t({ key: "this_weekend", name: "What's on this weekend", goal: "inspire", about: "One event coming up from the feed: its photo with a line on it, then when and where.", format: "single", every_days: 7, preferred_weekdays: [THU], preferred_hour: 12 }),
+  t({ key: "craving", name: "Craving prompt", goal: "talk", about: "A real photo from the feed with a nudge on it, like 'Afternoon drinks, anyone?' or 'Who's doing brunch?', timed to the moment.", format: "single", every_days: 2, preferred_hour: 15 }),
+  t({ key: "spotted", name: "Spotted on FÜDI", goal: "talk", about: "Re-share a recent post from the feed, credit the venue, and send people to FÜDI to see more.", format: "single", every_days: 7, preferred_weekdays: [SUN], preferred_hour: 10 }),
+  // Foodies: get them posting
+  t({ key: "post_your_find", name: "Post your find", goal: "talk", about: "Get foodies posting: share your plate on FÜDI, and the best ones get featured in Spotted on FÜDI.", format: "single", every_days: 14, preferred_weekdays: [WED], preferred_hour: 18 }),
+  // Eateries: get them on board
+  t({ key: "venue_spotlight", name: "Venue spotlight", goal: "inspire", about: "One venue on FÜDI now, with its photo: shows diners where to go and other venues what they'd get. Only call it new to FÜDI if the briefing says so.", format: "single", every_days: 7, preferred_weekdays: [TUE], preferred_hour: 12 }),
+  t({ key: "for_venues", name: "For venues", goal: "sell", about: "To venue owners: list on FÜDI and a deal reaches locals the same day. No prices or offers that aren't in the facts.", format: "single", every_days: 14, preferred_weekdays: [MON], preferred_hour: 9 }),
 ]
 
 const GENERIC: ThemeSeed[] = [

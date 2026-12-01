@@ -106,6 +106,18 @@ const THEME_HINTS: Record<string, string> = {
 const WLS_DESIGNED_SLIDES =
   "Slide 1: the title card, item_id null: a headline of 2 to 5 words and a short line under it. Then one slide per piece (2 to 8 pieces): headline is a 1 to 3 word label for that card (e.g. Swimwear, The jacket, Day to night), subhead one short line. No other text-only slides, and no prices or sizes in the slide words (the cards show them). If there are no fitting pieces, write a words-only post: 2 to 5 slides, all item_id null, short lines."
 
+/**
+ * FÜDI posts are a real photo from the feed with a short line on it; the photo
+ * maker puts the line on the photo. No designed backgrounds.
+ */
+const FUDI_PHOTO_SLIDES =
+  "One photo post: exactly 1 slide (a story may have up to 3 frames, one item each). item_id = the item from 'On FÜDI right now' whose photo it uses (null only if nothing current fits the theme). headline = the line that goes on the photo: 2 to 6 words, a nudge or question, e.g. 'Afternoon drinks, anyone?' or 'Lunch, sorted.'. subhead = empty, or a short where and when from the item, e.g. 'Roost, until 6pm'."
+
+function slideRuleFor(brief: Brief, theme: { key: string; format: ThemeFormat }): string {
+  if (brief.kind === "fudi") return FUDI_PHOTO_SLIDES
+  return THEME_HINTS[theme.key] ?? (brief.kind === "worn_label" ? WLS_DESIGNED_SLIDES : SLIDE_RULES[theme.format] ?? SLIDE_RULES.carousel)
+}
+
 const SLIDE_RULES: Record<ThemeFormat, string> = {
   carousel: "4 to 7 slides. Slide 1 is the hook. The last slide is the call to action.",
   story: "2 to 5 frames, very few words each.",
@@ -132,6 +144,8 @@ function systemPrompt(brief: Brief): string {
       "Name the venue exactly as listed. Give a deal's end and an event's date exactly as listed, in plain words (Friday 5pm, Saturday 12 December). If an item has no date, don't give one.",
       "Most posts speak to diners: what's on, where, and why it's worth leaving home for. The 'For venues' theme speaks to venue owners about listing on FÜDI.",
       "Warm, local and hungry, never salesy: no hype words, no countdown pressure.",
+      "Every post's job is to get people into the FÜDI app. End each caption with one short line that sends them there, e.g. 'It's on FÜDI. Link in bio.' For venue owners: 'List your venue at fudi.nz.'",
+      "When re-sharing someone's post (Spotted on FÜDI), credit the venue by name and never claim the photo as FÜDI's own.",
     ].join("\n")
   }
   return [
@@ -152,7 +166,7 @@ function slotPrompt(slots: ReturnType<typeof pickSlots<ThemeRow>>, brief: Brief)
       `${n + 1}. theme_key "${s.theme.key}": ${s.theme.name} (${s.theme.goal}, ${s.theme.format})`,
       `   About: ${s.theme.about}`,
       `   Why today: ${s.why}`,
-      `   Slides: ${THEME_HINTS[s.theme.key] ?? (brief.kind === "worn_label" ? WLS_DESIGNED_SLIDES : SLIDE_RULES[s.theme.format])}`,
+      `   Slides: ${slideRuleFor(brief, s.theme)}`,
       s.theme.preferred_hour != null ? `   Post at ${s.theme.preferred_hour}:00 unless the brief says otherwise.` : "   Pick the best NZ time for this audience.",
     ].join("\n")),
     "",
@@ -302,7 +316,7 @@ export async function reviseDraft(supabase: SupabaseClient, draftId: string, ins
       "",
       `# The slot: theme_key "${theme.key}": ${theme.name} (${theme.goal}, ${theme.format})`,
       `About: ${theme.about || "(custom)"}`,
-      `Slides: ${THEME_HINTS[theme.key] ?? (brief.kind === "worn_label" ? WLS_DESIGNED_SLIDES : SLIDE_RULES[theme.format] ?? SLIDE_RULES.carousel)}`,
+      `Slides: ${slideRuleFor(brief, theme)}`,
       "",
       "# The current draft",
       JSON.stringify({ title: current.title, hook: current.hook, slides: current.slides, caption: current.caption, hashtags: current.hashtags }, null, 1),
