@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { buildStudioOptimizationTags, mergeCaptionWithTags, normalizeOptTag } from "@/lib/inventory/optimization-tags"
 import { dayLabel, saveDayDrafts, ymdOf, parseYmd, type DayDraft } from "@/lib/planner/day-drafts"
 import { cn } from "@/lib/utils"
+import { autoBook, readAutoConfig, runAutoSend } from "@/lib/director/auto-book"
 
 type Channel = DayDraft["platforms"][number]
 
@@ -55,6 +56,13 @@ let open: ((request: Pending) => void) | null = null
  * as a draft to approve or schedule it.
  */
 export function requestFinish(request: FinishRequest): Promise<FinishResult> {
+  // One-tap approve: book it at the draft's time, no panel.
+  if (readAutoConfig()) {
+    return autoBook(request).then(
+      () => "saved" as const,
+      () => "closed" as const
+    )
+  }
   return new Promise((resolve) => {
     if (!open) {
       // No panel on this page (shouldn't happen inside the app): fall back to Studio.
@@ -106,6 +114,9 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
   const [makingReel, setMakingReel] = useState(false)
   const [reelTransition, setReelTransition] = useState<"fade" | "slide">("fade")
   const [reelPace, setReelPace] = useState(2.6)
+
+  // One-tap approve: press the template's send button once it's ready.
+  useEffect(() => runAutoSend(), [])
 
   useEffect(() => {
     open = (next) => {

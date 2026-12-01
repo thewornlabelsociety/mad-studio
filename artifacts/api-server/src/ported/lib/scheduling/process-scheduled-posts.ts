@@ -279,6 +279,26 @@ export async function processScheduledPosts(input: {
     due = await claimDuePostsForDispatch(admin, input.limit ?? 25)
   }
 
+  // Paused brands: hand their posts back untouched (the claim already skips
+  // them once the posting_pauses migration is in; this covers the fallback path).
+  if (due.length > 0) {
+    const { data: pauses, error: pauseError } = await admin
+      .from("posting_pauses" as never)
+      .select("entity_id")
+      .in("entity_id", [...new Set(due.map((row) => row.entity_id))])
+    const paused = new Set(pauseError ? [] : ((pauses ?? []) as Array<{ entity_id: string }>).map((p) => p.entity_id))
+    if (paused.size > 0) {
+      for (const row of due.filter((r) => paused.has(r.entity_id))) {
+        await admin
+          .from("scheduled_posts")
+          .update({ status: "scheduled", attempts: Math.max(0, row.attempts - 1), updated_at: new Date().toISOString() })
+          .eq("id", row.id)
+          .eq("status", "processing")
+      }
+      due = due.filter((r) => !paused.has(r.entity_id))
+    }
+  }
+
   const touchedParents = new Set<string>()
   const touchedCampaigns = new Set<string>()
 

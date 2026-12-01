@@ -335,7 +335,7 @@ export function WlsThreeWaysWorkspace({ entityId, entityName, industry = null, b
             {loading ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Shuffle className="mr-2 size-4" />}
             Restyle
           </Button>
-          <Button
+          <Button data-auto-send
             type="button"
             className="border-2 border-mad-black bg-mad-black text-mad-white"
             disabled={!looks || waiting.length > 0 || sending}

@@ -349,7 +349,7 @@ export function WlsSaleRackWorkspace({ entityId, entityName, industry = null, br
           </Button>
           {/* In the drawer, Draft for <day> already adds the carousel (and the dot Story). */}
           {out.inDrawer ? null : (
-            <Button
+            <Button data-auto-send
               type="button"
               className="border-2 border-mad-black bg-mad-black text-mad-white"
               disabled={chosen.length === 0 || waiting.length > 0 || sending || drafting}

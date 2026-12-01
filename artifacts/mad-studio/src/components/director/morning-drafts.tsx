@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { Link } from "wouter"
-import { ArrowRight, ChevronDown, ChevronUp, Loader2, RefreshCw, Sparkles, Undo2, Wand2, X } from "lucide-react"
+import { ArrowRight, CalendarCheck, ChevronDown, ChevronUp, Loader2, RefreshCw, Sparkles, Undo2, Wand2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { directorApi, formatNzTime, GOAL_LABEL, type DirectorDraft, type DraftsResponse } from "@/lib/director/client"
 import { writeDirectorHandoff } from "@/lib/director/studio-handoff"
 import { wlsTemplateHref } from "@/lib/director/template-handoff"
 import { fudiPhotoHref } from "@/lib/director/fudi-photo-handoff"
+import { bookDraftInFrame, bookingTimes } from "@/lib/director/approve-all"
 import { cn } from "@/lib/utils"
 
 const TWEAKS = ["Shorter", "More playful", "More Kiwi", "Different pieces", "Stronger hook"]
@@ -58,6 +59,37 @@ export function MorningDrafts({
     }
   }
 
+  // One tap: make each ready draft in its template and book it at its time.
+  const [approving, setApproving] = useState<{ done: number; total: number } | null>(null)
+  const oneTap = designedTemplates || photoPosts
+  const approveAll = async () => {
+    const queue = (data?.drafts ?? []).filter((d) => d.status === "ready")
+    if (!data || queue.length === 0 || approving) return
+    const times = bookingTimes(queue)
+    const booked: string[] = []
+    const failed: string[] = []
+    setApproving({ done: 0, total: queue.length })
+    for (const [n, draft] of queue.entries()) {
+      // Each template reads its hand-off as it opens, so one at a time.
+      const href = photoPosts ? fudiPhotoHref(entityId, draft, data.pieces) : wlsTemplateHref(entityId, draft)
+      const result = await bookDraftInFrame(href, draft, times[n])
+      if (result.ok) {
+        booked.push(`${draft.title} at ${formatNzTime(times[n].toISOString())}`)
+        try {
+          replace((await directorApi.setStatus(draft.id, "approved")).draft)
+        } catch {
+          // Booked either way; it shows as ready until reload.
+        }
+      } else {
+        failed.push(`${draft.title}: ${result.message ?? "it couldn't be made"}`)
+      }
+      setApproving({ done: n + 1, total: queue.length })
+    }
+    setApproving(null)
+    if (booked.length) toast.success(`Booked: ${booked.join("; ")}.`)
+    if (failed.length) toast.error(`Not booked, open it to finish: ${failed.join("; ")}.`, { duration: 12_000 })
+  }
+
   const replace = (draft: DirectorDraft) =>
     setData((current) => current && { ...current, drafts: current.drafts.map((d) => (d.id === draft.id ? { ...d, ...draft, theme: d.theme } : d)) })
 
@@ -73,6 +105,18 @@ export function MorningDrafts({
           <h2 className="font-typewriter text-xs font-bold tracking-wide uppercase">Morning drafts</h2>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {oneTap && ready.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => void approveAll()}
+              disabled={approving != null || drafting}
+              title="Make each draft in its template and book it at its suggested time"
+              className="inline-flex items-center gap-1 border-2 border-mad-black px-2 py-1 font-typewriter text-[0.68rem] font-bold tracking-wider uppercase disabled:opacity-60"
+            >
+              {approving ? <Loader2 className="size-3 animate-spin" /> : <CalendarCheck className="size-3" />}
+              {approving ? `Booking ${Math.min(approving.done + 1, approving.total)} of ${approving.total}` : "Approve all"}
+            </button>
+          ) : null}
           <Link
             href={`/themes?eid=${encodeURIComponent(entityId)}`}
             className="border-2 border-mad-black px-2 py-1 font-typewriter text-[0.68rem] font-bold tracking-wider uppercase hover:bg-mad-lime"

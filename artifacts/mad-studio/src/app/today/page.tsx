@@ -1,6 +1,7 @@
 import { cookies, redirect } from "@/lib/next-compat"
 
 import { TodayHeader } from "@/components/today/today-header"
+import { PostingPause } from "@/components/today/posting-pause"
 import { MorningDrafts } from "@/components/director/morning-drafts"
 import {
   getAccessibleEntities,
@@ -283,7 +284,10 @@ export default async function TodayPage({ searchParams }: TodayPageProps) {
       ) : (
         <>
           <div className="min-h-0 flex-1 overflow-y-auto md:hidden">
-            <div className="mx-3 mt-3">
+            <div className="mx-3 mt-3 flex justify-end">
+              <PostingPause entityId={activeEntityId} />
+            </div>
+            <div className="mx-3 mt-2">
               <MorningDrafts entityId={activeEntityId} photoPosts={isFudi} />
             </div>
             <TodayChecklist
