@@ -31,6 +31,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { DirectorOverview } from "@/components/brain/director-overview"
 import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -80,6 +81,7 @@ export function BrainLab({
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [pending, startTransition] = useTransition()
+  const [tab, setTab] = useState<string>("overview")
   const [uploading, setUploading] = useState(false)
   const [documents, setDocuments] = useState(initialDocuments)
   const [quotes, setQuotes] = useState(initialQuotes)
@@ -245,16 +247,20 @@ export function BrainLab({
       <BrainSuggestionBar entityId={entity.id} />
 
       <Tabs
-        defaultValue="look"
+        value={tab}
+        onValueChange={setTab}
         orientation="vertical"
         className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row"
       >
         <TabsList className="flex h-auto w-full shrink-0 flex-row flex-wrap gap-1.5 rounded-none border-0 bg-transparent p-0 shadow-none md:w-48 md:flex-col md:flex-nowrap">
-          <TabsTrigger value="look" className={tabClass}>
-            Look &amp; logo
+          <TabsTrigger value="overview" className={tabClass}>
+            Overview
           </TabsTrigger>
           <TabsTrigger value="dna" className={tabClass}>
-            Core DNA
+            Voice
+          </TabsTrigger>
+          <TabsTrigger value="look" className={tabClass}>
+            Look &amp; logo
           </TabsTrigger>
           <TabsTrigger value="words" className={tabClass}>
             Words to avoid
@@ -272,13 +278,16 @@ export function BrainLab({
             Memory
           </TabsTrigger>
           <TabsTrigger value="chat" className={tabClass}>
-            Brand Director
+            Ask the brain
           </TabsTrigger>
           <TabsTrigger value="diagnostics" className={cn(tabClass, "text-neutral-500")}>
             Diagnostics
           </TabsTrigger>
         </TabsList>
 
+        <TabsContent value="overview" className={panelClass}>
+          <DirectorOverview entityId={entity.id} onOpen={(next) => setTab(next)} />
+        </TabsContent>
         <TabsContent value="look" className={panelClass}>
           <VisualPresetCard entity={entity} />
         </TabsContent>

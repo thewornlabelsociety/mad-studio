@@ -1,4 +1,5 @@
 import { cookies, redirect } from "@/lib/next-compat"
+import { BrandTabs } from "@/components/layout/calendar-tabs"
 import { Suspense } from "react"
 
 import {
@@ -174,6 +175,7 @@ export default async function AnalyticsPage({
         ) : null
       }
     >
+      <BrandTabs entityId={activeEntity.id} className="mb-3 rounded-md border" />
       <Suspense fallback={null}>
         <EntityMeteringDashboard
           entityId={activeEntity.id}

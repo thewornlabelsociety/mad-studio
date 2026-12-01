@@ -1,4 +1,5 @@
 import { cookies, redirect } from "@/lib/next-compat"
+import { BrandTabs } from "@/components/layout/calendar-tabs"
 
 import {
   getAccessibleEntities,
@@ -73,6 +74,7 @@ export default async function TemplatesPage({
         ) : null
       }
     >
+      <BrandTabs entityId={activeEntity.id} className="mb-3 rounded-md border" />
       <TemplateCentreWorkspace
         entityId={activeEntity.id}
         entityName={activeEntity.name}

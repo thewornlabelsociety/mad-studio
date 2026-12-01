@@ -1,13 +1,9 @@
 import type { LucideIcon } from "lucide-react"
 import {
-  BarChart3,
   Brain,
   CalendarDays,
-  CircleHelp,
   FolderOpen,
-  LayoutTemplate,
   ListChecks,
-  Share2,
   Sparkles,
 } from "lucide-react"
 
@@ -98,6 +94,18 @@ export function buildCalendarViews(input: {
   return views
 }
 
+/** The Brand pages: everything set up once about the brand, under one Brand tab. */
+export function buildBrandViews(input: { entityQuery: string }): CalendarView[] {
+  const { entityQuery } = input
+  return [
+    { id: "brain", href: `/brain${entityQuery}`, match: "/brain", label: "Brand Brain", description: "What the creative director knows: voice, look, audiences, facts" },
+    { id: "socials", href: `/settings/social${entityQuery}`, match: "/settings/social", label: "Socials", description: "Instagram, Facebook and TikTok connections" },
+    { id: "templates", href: `/templates${entityQuery}`, match: "/templates$", label: "Templates", description: "Brand templates and starters" },
+    { id: "usage", href: `/analytics${entityQuery}`, match: "/analytics", label: "Usage", description: "AI spend and what's running" },
+    { id: "help", href: `/help${entityQuery}`, match: "/help", label: "Help", description: "How things work" },
+  ]
+}
+
 /** The Worn Label template screens, all reached from Create. */
 const TEMPLATE_SCREENS = [
   "/templates/wls-sale-rack",
@@ -145,8 +153,8 @@ export function buildStudioNavItems(input: {
       // The calendar: Fill this day, drafts to approve, and what's booked.
       href: `/planner${entityQuery}`,
       match: [...buildCalendarViews(input).map((view) => view.match), "/promo"],
-      label: "Plan",
-      description: "Calendar, drafts and approvals",
+      label: "Calendar",
+      description: "Plan, grid, themes and campaigns",
       icon: CalendarDays,
       section: "main",
     },
@@ -171,54 +179,17 @@ export function buildStudioNavItems(input: {
     },
   ]
 
-  const settings: StudioNavItem[] = [
-    {
-      id: "brain",
-      href: `/brain${entityQuery}`,
-      match: "/brain",
-      label: "Brand Brain",
-      description: "Voice & memory",
-      icon: Brain,
-      section: "settings",
-    },
-    {
-      id: "socials",
-      href: `/settings/social${entityQuery}`,
-      match: "/settings/social",
-      label: "Socials",
-      description: "Channel connections",
-      icon: Share2,
-      section: "settings",
-    },
-    {
-      id: "templates",
-      href: `/templates${entityQuery}`,
-      // Only its own page: the template screens under it belong to Create.
-      match: "/templates$",
-      label: "Templates",
-      description: "Brand templates & starters",
-      icon: LayoutTemplate,
-      section: "settings",
-    },
-    {
-      id: "usage",
-      href: `/analytics${entityQuery}`,
-      match: "/analytics",
-      label: "Usage",
-      description: "AI & ops meter",
-      icon: BarChart3,
-      section: "settings",
-    },
-    {
-      id: "help",
-      href: `/help${entityQuery}`,
-      match: "/help",
-      label: "Help",
-      description: "Features & SOPs",
-      icon: CircleHelp,
-      section: "settings",
-    },
-  ]
+  // Set-up-once pages live under Brand, with tabs across the top of each.
+  main.push({
+    id: "brand",
+    href: `/brain${entityQuery}`,
+    match: buildBrandViews({ entityQuery }).map((view) => view.match),
+    label: "Brand",
+    description: "Brand Brain, socials, templates, usage and help",
+    icon: Brain,
+    section: "main",
+  })
+  const settings: StudioNavItem[] = []
 
   return [...main, ...settings]
 }
