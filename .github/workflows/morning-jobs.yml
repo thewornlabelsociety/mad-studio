@@ -25,10 +25,13 @@ jobs:
             exit 1
           fi
       - name: Pull new stock
-        run: curl -fsS --max-time 600 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/pull-arrivals"
+        run: |
+          curl -fsS --max-time 600 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/pull-arrivals"
       - name: Draft today's posts
         if: always()
-        run: curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/director"
+        run: |
+          curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/director"
       - name: Update post results
         if: always()
-        run: curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/sync-metrics"
+        run: |
+          curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/sync-metrics"
