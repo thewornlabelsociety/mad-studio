@@ -33,6 +33,7 @@ import * as directorDrafts from "../ported/app/api/director/drafts/route";
 import * as directorDraftById from "../ported/app/api/director/drafts/id/route";
 import * as directorDraftRevise from "../ported/app/api/director/drafts/id/revise/route";
 import * as directorThemes from "../ported/app/api/director/themes/route";
+import * as reelsRender from "../ported/app/api/reels/render/route";
 import * as scrape from "../ported/app/api/entities/scrape/route";
 import * as generatePack from "../ported/app/api/generate/pack/route";
 import * as generateCampaign from "../ported/app/api/generate/campaign/route";
@@ -205,6 +206,7 @@ router.patch("/api/director/drafts/:id", webHandler(method(directorDraftById, "P
 router.post("/api/director/drafts/:id/revise", webHandler(method(directorDraftRevise, "POST")));
 router.get("/api/director/themes", webHandler(method(directorThemes, "GET"), false));
 router.put("/api/director/themes", webHandler(method(directorThemes, "PUT")));
+router.post("/api/reels/render", webHandler(method(reelsRender, "POST")));
 router.post("/api/entities/scrape", webHandler(method(scrape, "POST")));
 router.post("/api/generate/pack", webHandler(method(generatePack, "POST")));
 router.post("/api/generate/campaign", webHandler(method(generateCampaign, "POST")));
