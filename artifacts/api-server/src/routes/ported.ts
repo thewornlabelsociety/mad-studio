@@ -28,6 +28,7 @@ import * as syncMetrics from "../ported/app/api/cron/sync-metrics/route";
 import * as refreshTiktokTokens from "../ported/app/api/cron/refresh-tiktok-tokens/route";
 import * as cronPullArrivals from "../ported/app/api/cron/pull-arrivals/route";
 import * as cronDirector from "../ported/app/api/cron/director/route";
+import * as cronFudiSync from "../ported/app/api/cron/fudi-sync/route";
 import * as directorRun from "../ported/app/api/director/run/route";
 import * as directorDrafts from "../ported/app/api/director/drafts/route";
 import * as directorDraftById from "../ported/app/api/director/drafts/id/route";
@@ -201,6 +202,8 @@ router.get("/api/cron/pull-arrivals", webHandler(method(cronPullArrivals, "GET")
 router.post("/api/cron/pull-arrivals", webHandler(method(cronPullArrivals, "POST")));
 router.get("/api/cron/director", webHandler(method(cronDirector, "GET"), false));
 router.post("/api/cron/director", webHandler(method(cronDirector, "POST")));
+router.get("/api/cron/fudi-sync", webHandler(method(cronFudiSync, "GET"), false));
+router.post("/api/cron/fudi-sync", webHandler(method(cronFudiSync, "POST")));
 router.post("/api/director/run", webHandler(method(directorRun, "POST")));
 router.get("/api/director/drafts", webHandler(method(directorDrafts, "GET"), false));
 router.patch("/api/director/drafts/:id", webHandler(method(directorDraftById, "PATCH")));
