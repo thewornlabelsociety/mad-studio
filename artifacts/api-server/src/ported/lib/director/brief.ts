@@ -29,6 +29,8 @@ export type BriefPiece = {
   seller: string | null
   image: string
   addedDaysAgo: number | null
+  /** FÜDI: what this is (deal, event, post, listing, trail), where, and its dates. */
+  fudi?: { type: string; place: string | null; location: string | null; endsAt: string | null; eventDate: string | null }
 }
 
 export type BriefPost = { date: string; what: string; channel: string }
@@ -80,6 +82,43 @@ function newestFirst(a: { website_item_id: string | null; created_at: string }, 
   return b.created_at.localeCompare(a.created_at)
 }
 
+/** FÜDI item details from the intake's copy_draft.metadata. */
+function fudiDetails(r: { brand: string | null; copy_draft: unknown }): NonNullable<BriefPiece["fudi"]> {
+  const m = obj(obj(r.copy_draft).metadata)
+  return {
+    type: str(m.item_type) || "post",
+    place: r.brand,
+    location: str(m.location) || null,
+    endsAt: str(m.expires_at) || null,
+    eventDate: str(m.event_date) || null,
+  }
+}
+
+/** Days a FÜDI post, listing or trail stays fresh enough to feature after it comes in. */
+const FUDI_FRESH_DAYS: Record<string, number> = { post: 21, listing: 21, drop: 7, dish: 21, trail: 120 }
+
+/**
+ * FÜDI only features what's on: deals that haven't ended, events still to
+ * come (within three weeks), and recent posts and listings. Never Mad Studio's
+ * own promo rows.
+ */
+function fudiIsCurrent(r: { brand: string | null; copy_draft: unknown; created_at: string }, now: Date): boolean {
+  const d = fudiDetails(r)
+  if (d.type === "platform_promo") return false
+  const t = now.getTime()
+  if (d.endsAt) {
+    const ends = Date.parse(d.endsAt)
+    if (Number.isFinite(ends) && ends < t) return false
+  }
+  if (d.type === "event") {
+    const on = d.eventDate ? Date.parse(d.eventDate) : NaN
+    return Number.isFinite(on) && on >= t - DAY_MS / 2 && on <= t + 21 * DAY_MS
+  }
+  if (d.type === "deal") return Boolean(d.endsAt) || Date.parse(r.created_at) >= t - 7 * DAY_MS
+  const days = FUDI_FRESH_DAYS[d.type] ?? 21
+  return Date.parse(r.created_at) >= t - days * DAY_MS
+}
+
 export async function buildBrief(supabase: SupabaseClient, entityId: string, now: Date = new Date()): Promise<Brief> {
   const { data: entity, error } = await supabase
     .from("entities")
@@ -96,7 +135,7 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
   const [stockRes, usedDraftsRes, usedPostsRes, postsRes, lessonsRes] = await Promise.all([
     supabase
       .from("marketing_entities")
-      .select("id, title, brand, price, images, metrics, website_item_id, status, created_at, published_at")
+      .select("id, title, brand, price, images, metrics, copy_draft, website_item_id, status, created_at, published_at")
       .eq("entity_id", entityId)
       .order("created_at", { ascending: false })
       .limit(600),
@@ -135,7 +174,7 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
 
   const rows = (stockRes.data ?? []) as Array<{
     id: string; title: string; brand: string | null; price: number | string | null; images: string[] | null
-    metrics: unknown; website_item_id: string | null; status: string; created_at: string; published_at: string | null
+    metrics: unknown; copy_draft: unknown; website_item_id: string | null; status: string; created_at: string; published_at: string | null
   }>
   const pieces: BriefPiece[] = rows
     .filter((r) => {
@@ -143,6 +182,7 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
       const availability = str(m.listing_availability)
       const image = (r.images ?? []).find((u) => typeof u === "string" && u.trim())
       if (!image || used.has(r.id)) return false
+      if (kind === "fudi") return fudiIsCurrent(r, now)
       // Website stock: only what the shop says is for sale right now.
       if (r.website_item_id) return availability === "available"
       return availability !== "unavailable" && availability !== "sold"
@@ -165,6 +205,7 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
         seller: str(m.listing_seller_name) || null,
         image: (r.images ?? []).find((u) => typeof u === "string" && u.trim()) as string,
         addedDaysAgo: Number.isFinite(added) ? Math.floor((now.getTime() - added) / DAY_MS) : null,
+        ...(kind === "fudi" ? { fudi: fudiDetails(r) } : {}),
       }
     })
 
@@ -247,6 +288,15 @@ const list = (items: string[], empty = "(none)") => (items.length ? items.map((x
 /** The briefing as text for the model. Piece ids are the only ids it may use. */
 export function briefToText(b: Brief): string {
   const pieces = b.pieces.map((p) => {
+    if (p.fudi) {
+      const f = p.fudi
+      const bits = [
+        f.type, f.place && `at ${f.place}`, f.location, p.price != null && `$${p.price}`,
+        f.eventDate && `on ${f.eventDate}`, f.endsAt && `ends ${f.endsAt}`,
+        p.addedDaysAgo != null && `came in ${p.addedDaysAgo}d ago`,
+      ].filter(Boolean).join(", ")
+      return `- [${p.id}] ${p.title}${bits ? ` (${bits})` : ""}`
+    }
     const bits = [
       p.brand, p.category, p.size && `size ${p.size}`, p.vibe && `vibe: ${p.vibe}`,
       p.price != null && `$${p.price}`, p.wasPrice != null && `was $${p.wasPrice}`,
@@ -281,8 +331,14 @@ export function briefToText(b: Brief): string {
     "## Coming up (NZ)",
     list(b.keyDates.map((d) => `${d.name}: ${d.date}, in ${d.daysAway} days`)),
     "",
-    `## Pieces available to feature (for sale now, not used in the last ${REUSE_WINDOW_DAYS} days, newest first)`,
-    pieces.length ? pieces.join("\n") : "- (none: make text-led posts)",
+    b.kind === "fudi"
+      ? "## On FÜDI right now (current deals, upcoming events, recent posts and listings; only feature these, with their real venue and dates)"
+      : `## Pieces available to feature (for sale now, not used in the last ${REUSE_WINDOW_DAYS} days, newest first)`,
+    pieces.length
+      ? pieces.join("\n")
+      : b.kind === "fudi"
+        ? "- (nothing current: make text-led posts for diners or venues, and don't name a deal, venue, price or time)"
+        : "- (none: make text-led posts)",
     "",
     "## Posted in the last 30 days (don't repeat these angles)",
     list(b.recentPosts.map((p) => `${p.date} ${p.channel}: ${p.what}`)),

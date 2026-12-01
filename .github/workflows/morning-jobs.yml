@@ -1,4 +1,4 @@
-# Every morning: pull new Worn Label stock, draft the day's posts, then update
+# Every morning: pull new Worn Label stock and what's on FÜDI, draft the day's posts, then update
 # post results. Runs from GitHub because the Replit app can't also host a
 # scheduled job. Needs the repo secret CRON_SECRET (same value as in Replit).
 # Nothing here posts anything: drafts wait on Today for approval.
@@ -27,6 +27,10 @@ jobs:
       - name: Pull new stock
         run: |
           curl -fsS --max-time 600 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/pull-arrivals"
+      - name: Pull what's on FÜDI
+        if: always()
+        run: |
+          curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/fudi-sync"
       - name: Draft today's posts
         if: always()
         run: |

@@ -68,9 +68,9 @@ const WORN_LABEL: ThemeSeed[] = [
 ]
 
 const FUDI: ThemeSeed[] = [
-  t({ key: "deals", name: "Deals and cabinet drops", goal: "sell", about: "Today's deals from venues on FÜDI: what, where, until when.", format: "story", every_days: 1, autopilot: "auto" }),
-  t({ key: "lunch_craving", name: "Lunch Craving", goal: "sell", about: "One dish or deal that solves lunch now.", format: "story", every_days: 1, preferred_hour: 11, autopilot: "auto" }),
-  t({ key: "knock_off", name: "Knock-off drinks", goal: "sell", about: "Friday happy hours and end-of-week specials.", format: "story", every_days: 7, preferred_weekdays: [FRI], preferred_hour: 15, autopilot: "auto" }),
+  t({ key: "deals", name: "Deals and cabinet drops", goal: "sell", about: "Today's deals from venues on FÜDI: what, where, until when.", format: "story", every_days: 1 }),
+  t({ key: "lunch_craving", name: "Lunch Craving", goal: "sell", about: "One dish or deal that solves lunch now.", format: "story", every_days: 1, preferred_hour: 11 }),
+  t({ key: "knock_off", name: "Knock-off drinks", goal: "sell", about: "Friday happy hours and end-of-week specials.", format: "story", every_days: 7, preferred_weekdays: [FRI], preferred_hour: 15 }),
   t({ key: "this_weekend", name: "This weekend", goal: "inspire", about: "Events on this weekend: markets, tastings, gigs, pop-ups.", every_days: 7, preferred_weekdays: [THU] }),
   t({ key: "weekend_hitlist", name: "Weekend hitlist", goal: "inspire", about: "Local spots worth the drive this weekend.", every_days: 7, preferred_weekdays: [FRI], preferred_hour: 11 }),
   t({ key: "exchange", name: "Fresh from the exchange", goal: "talk", about: "Homegrown food and local exchange listings.", every_days: 7 }),
