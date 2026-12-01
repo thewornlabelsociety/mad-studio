@@ -82,7 +82,9 @@ export function buildReelArgs(input: { cards: string[]; music: string | null; ou
 
 /** Render cards (image bytes) and optional music (audio bytes) to an MP4. */
 export async function renderReel(input: { cards: Buffer[]; music: Buffer | null; options?: Partial<ReelOptions> }): Promise<Buffer> {
-  const options = { ...DEFAULT_REEL, ...input.options }
+  // Leave out unset choices so they don't wipe the defaults.
+  const set = Object.fromEntries(Object.entries(input.options ?? {}).filter(([, v]) => v !== undefined)) as Partial<ReelOptions>
+  const options: ReelOptions = { ...DEFAULT_REEL, ...set }
   const dir = await mkdtemp(join(tmpdir(), "reel-"))
   try {
     const cardPaths: string[] = []
