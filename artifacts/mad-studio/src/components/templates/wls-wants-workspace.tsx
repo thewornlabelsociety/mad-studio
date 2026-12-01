@@ -7,7 +7,8 @@ import { toast } from "sonner"
 import { useSlidesOut } from "@/components/planner/day-draft-target"
 import { bakeStoryFrames } from "@/components/planner/finish-panel"
 
-import { WantsCard, WantsStory } from "@/components/templates/wants-slides"
+import { WantsCard, WantsCover, WantsStory } from "@/components/templates/wants-slides"
+import { EditPhotoSlide } from "@/components/templates/edit-slides"
 import { Button } from "@/components/ui/button"
 import { getShopCallouts, saveWantsList } from "@/lib/actions"
 import { resolveStoryKit } from "@/lib/brands/story-kit"
@@ -61,6 +62,35 @@ export function WlsWantsWorkspace({ entityId, entityName, industry = null, brand
   const [uploading, setUploading] = useState(false)
   const calloutPhoto = callout && photoIndex != null && callout.images[photoIndex] ? proxiedCalloutPhoto(callout.images[photoIndex], entityId) : null
   const photoUrl = ownPhoto ?? calloutPhoto
+
+  // The carousel: a cover, the list, then inspo photo cards with words.
+  type InspoCard = { id: string; url: string; headline: string; line: string }
+  const [cover, setCover] = useRememberedState(`mad.wants.${entityId}.cover`, {
+    kicker: "Now taking consignments",
+    headline: "We're searching for",
+    line: "Swipe for the list",
+  })
+  const [inspo, setInspo] = useRememberedState<InspoCard[]>(`mad.wants.${entityId}.inspo`, [])
+  const coverRef = useRef<HTMLDivElement>(null)
+  const inspoRefs = useRef<Record<string, HTMLDivElement | null>>({})
+  const [addingInspo, setAddingInspo] = useState(false)
+
+  async function addInspo(files: FileList | null) {
+    if (!files?.length) return
+    setAddingInspo(true)
+    try {
+      const added: InspoCard[] = []
+      for (const file of Array.from(files).slice(0, 8 - inspo.length)) {
+        const url = await uploadPhoto(await shrinkPhoto(file), entityId)
+        added.push({ id: `inspo-${Date.now()}-${added.length}`, url: proxiedPhotoUrl(url, entityId), headline: "", line: "" })
+      }
+      setInspo([...inspo, ...added])
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't add the photo.")
+    } finally {
+      setAddingInspo(false)
+    }
+  }
 
   async function addOwnPhoto(file: File | undefined) {
     if (!file) return
@@ -166,8 +196,14 @@ export function WlsWantsWorkspace({ entityId, entityName, industry = null, brand
     if (!cardRef.current) return
     setBusy("studio")
     try {
-      const { blob } = await bakeStoryPng(cardRef.current)
-      const url = await uploadRenderedPng(blob, entityId)
+      const bake = async (node: HTMLDivElement | null) => (node ? uploadRenderedPng((await bakeStoryPng(node)).blob, entityId) : null)
+      const coverUrl = await bake(coverRef.current)
+      const url = (await bake(cardRef.current))!
+      const inspoUrls: string[] = []
+      for (const card of inspo) {
+        const baked = await bake(inspoRefs.current[card.id] ?? null)
+        if (baked) inspoUrls.push(baked)
+      }
       const caption = callout?.caption || [
         "We're searching for:",
         "",
@@ -176,7 +212,8 @@ export function WlsWantsWorkspace({ entityId, entityName, industry = null, brand
         `${note.trim() || "Bring them in"}. We sell on consignment and do the work for you.`,
       ].join("\n")
       // From a call-out: the card first, then the editorial photos, as a carousel.
-      const urls = callout ? [url, ...callout.images.slice(0, 9)] : [url]
+      const slides = [coverUrl, url, ...inspoUrls].filter((x): x is string => Boolean(x))
+      const urls = callout ? [...slides, ...callout.images.slice(0, Math.max(0, 10 - slides.length))] : slides
       await out.sendOut({ urls, caption, story: () => bakeStoryFrames([storyRef.current], entityId) })
       // Back from the finish panel: saved, or closed without saving.
       setBusy(null)
@@ -389,8 +426,89 @@ export function WlsWantsWorkspace({ entityId, entityName, industry = null, brand
         </section>
 
         <section aria-labelledby="wants-previews" className="grid content-start gap-3">
+          <h2 id="wants-carousel" className="font-typewriter text-xs uppercase tracking-widest">
+            Carousel · {2 + inspo.length} slides
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)]">
+            <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <li className="min-w-0">
+                <WantsCover ref={coverRef} background={background} brandName={entityName} {...cover} photoUrl={photoUrl} className="rounded-sm shadow-md" />
+              </li>
+              <li className="min-w-0">
+                {/* The list card again, so the carousel reads in order; the one below is the one that's saved. */}
+                <WantsCard background={background} brandName={entityName} items={items} note={note} photoUrl={photoUrl} className="rounded-sm shadow-md" />
+              </li>
+              {inspo.map((card) => (
+                <li key={card.id} className="grid min-w-0 content-start gap-1">
+                  <EditPhotoSlide
+                    ref={(node) => {
+                      inspoRefs.current[card.id] = node
+                    }}
+                    background={background}
+                    brandName={entityName}
+                    photoUrl={card.url}
+                    headline={card.headline}
+                    line={card.line}
+                    className="rounded-sm shadow-md"
+                  />
+                  <input
+                    value={card.headline}
+                    maxLength={24}
+                    placeholder="Words, e.g. Swimwear"
+                    aria-label="Words on this photo"
+                    onChange={(e) => setInspo(inspo.map((c) => (c.id === card.id ? { ...c, headline: e.target.value } : c)))}
+                    className="h-7 border border-mad-black/40 px-1.5 text-xs"
+                  />
+                  <div className="flex gap-1">
+                    <input
+                      value={card.line}
+                      maxLength={40}
+                      placeholder="Small line"
+                      aria-label="Small line on this photo"
+                      onChange={(e) => setInspo(inspo.map((c) => (c.id === card.id ? { ...c, line: e.target.value } : c)))}
+                      className="h-7 min-w-0 flex-1 border border-mad-black/30 px-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setInspo(inspo.filter((c) => c.id !== card.id))}
+                      aria-label="Remove this photo card"
+                      className="grid size-7 place-items-center border border-mad-black/30 hover:border-mad-black"
+                    >
+                      <X className="size-3.5" aria-hidden />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div className="grid content-start gap-2">
+              <label className="grid gap-1">
+                <span className="font-typewriter text-[10px] uppercase tracking-widest">Cover</span>
+                <input value={cover.kicker} maxLength={30} onChange={(e) => setCover({ ...cover, kicker: e.target.value })} aria-label="Cover small line" className="h-8 border border-mad-black/40 px-2 text-xs" />
+                <input value={cover.headline} maxLength={30} onChange={(e) => setCover({ ...cover, headline: e.target.value })} aria-label="Cover headline" className="h-8 border-2 border-mad-black px-2 text-xs" />
+                <input value={cover.line} maxLength={40} onChange={(e) => setCover({ ...cover, line: e.target.value })} aria-label="Cover bottom line" className="h-8 border border-mad-black/40 px-2 text-xs" />
+              </label>
+              {inspo.length < 8 ? (
+                <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 border-2 border-dashed border-mad-black/50 px-3 py-2 text-xs hover:border-mad-black">
+                  {addingInspo ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <ImagePlus className="size-3.5" aria-hidden />}
+                  Add inspo photo cards
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="sr-only"
+                    disabled={addingInspo}
+                    onChange={(event) => {
+                      void addInspo(event.target.files)
+                      event.target.value = ""
+                    }}
+                  />
+                </label>
+              ) : null}
+              <p className="text-[11px] text-mad-black/60">Cover, then the list, then your photos. All go to Studio as one carousel.</p>
+            </div>
+          </div>
           <h2 id="wants-previews" className="font-typewriter text-xs uppercase tracking-widest">
-            Story and feed card
+            Story and list card
           </h2>
           <div className="flex flex-wrap items-start gap-5">
             <div className="flex w-[230px] flex-col gap-2">

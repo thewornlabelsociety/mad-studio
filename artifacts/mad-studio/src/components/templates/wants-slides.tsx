@@ -147,3 +147,36 @@ export const WantsCard = forwardRef<HTMLDivElement, Props>(function WantsCard(pr
     </div>
   )
 })
+
+/** The carousel's first card: "We're searching for", swipe for the list. */
+export const WantsCover = forwardRef<
+  HTMLDivElement,
+  { background: StoryBackground; brandName: string; kicker: string; headline: string; line: string; photoUrl?: string | null; className?: string }
+>(function WantsCover({ background, brandName, kicker, headline, line, photoUrl = null, className }, ref) {
+  const onPhoto = Boolean(photoUrl)
+  const ink = onPhoto ? "#FFFFFF" : background.text_color
+  const accent = onPhoto ? "#F1EADB" : background.accent_color
+  return (
+    <div ref={ref} className={className} style={{ ...frame(background, "4 / 5"), isolation: "isolate" }}>
+      {photoUrl ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photoUrl} alt="" crossOrigin="anonymous" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", zIndex: -1 }} />
+          <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.35)" }} />
+        </>
+      ) : null}
+      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", padding: "6cqw", color: ink }}>
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <Wordmark brandName={brandName} accent={accent} size={3} />
+        </div>
+        <div style={{ flex: 1, display: "grid", placeItems: "center", textAlign: "center" }}>
+          <div>
+            {kicker ? <p style={{ ...caps, fontSize: "3cqw", letterSpacing: "0.4em", marginBottom: "4cqw", color: accent }}>{kicker}</p> : null}
+            <p style={{ ...caps, fontWeight: 700, fontSize: `calc(11cqw * ${KIT_DISPLAY_SCALE})`, letterSpacing: "0.05em", lineHeight: 1.02 }}>{headline}</p>
+            {line ? <p style={{ ...caps, fontSize: "2.8cqw", letterSpacing: "0.26em", marginTop: "6cqw", opacity: 0.9 }}>{line}</p> : null}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+})
