@@ -1409,7 +1409,7 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
             </div>
           ) : null}
         </div>
-        <Button
+        <Button data-auto-send
           type="button"
           className="border-2 border-mad-black bg-mad-black text-mad-white"
           disabled={slides.length === 0 || waiting.length > 0 || sending}

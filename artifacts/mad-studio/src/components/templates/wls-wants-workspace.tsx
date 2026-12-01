@@ -525,7 +525,7 @@ export function WlsWantsWorkspace({ entityId, entityName, industry = null, brand
             </div>
             <div className="flex w-[280px] flex-col gap-2">
               <WantsCard ref={cardRef} background={background} brandName={entityName} items={items} note={note} photoUrl={photoUrl} className="rounded-sm shadow-md" />
-              <Button
+              <Button data-auto-send
                 type="button"
                 variant="outline"
                 className="border-2 border-mad-black"

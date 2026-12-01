@@ -376,7 +376,7 @@ export function FudiPhotoWorkspace({ entityId }: { entityId: string }) {
         </section>
 
         <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={() => void send()} disabled={busy != null || !photo}>
+          <Button data-auto-send type="button" onClick={() => void send()} disabled={busy != null || !photo}>
             {busy === "send" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
             {out.cardLabel}
           </Button>

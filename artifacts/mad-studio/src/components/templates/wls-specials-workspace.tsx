@@ -283,7 +283,7 @@ export function WlsSpecialsWorkspace({ entityId, entityName, industry = null, br
             {loading ? <Loader2 className="mr-2 size-4 animate-spin" /> : <RefreshCw className="mr-2 size-4" />}
             Reload
           </Button>
-          <Button
+          <Button data-auto-send
             type="button"
             className="border-2 border-mad-black bg-mad-black text-mad-white"
             disabled={pieces.length === 0 || waiting.length > 0 || !discount || sending}

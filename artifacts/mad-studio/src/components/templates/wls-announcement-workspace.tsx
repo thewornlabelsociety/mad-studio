@@ -756,7 +756,7 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
                 announcement={value}
                 className="rounded-sm shadow-md"
               />
-              <Button
+              <Button data-auto-send
                 type="button"
                 variant="outline"
                 className="border-2 border-mad-black"

@@ -4,6 +4,7 @@ import { Link } from "wouter"
 import { AlertTriangle, CalendarClock } from "lucide-react"
 
 import type { ArmedTodayRow } from "@/components/today/today-command-dashboard"
+import { PostingPause } from "@/components/today/posting-pause"
 import { shopDotSpecials } from "@/lib/templates/shop-dot-calendar"
 import { cn } from "@/lib/utils"
 
@@ -80,6 +81,9 @@ export function TodayHeader({
             <AlertTriangle className="size-3.5" aria-hidden /> {failedCount} didn&apos;t go out: retry
           </Link>
         ) : null}
+        <span className="ml-auto">
+          <PostingPause entityId={entityId} />
+        </span>
         {schedulerPaused ? (
           <Link href={`/planner${query}`} className="inline-flex items-center gap-1 border border-mad-vermillion bg-mad-vermillion/10 px-2 py-0.5 font-semibold text-mad-vermillion">
             <AlertTriangle className="size-3.5" aria-hidden /> Auto-posting may be paused
