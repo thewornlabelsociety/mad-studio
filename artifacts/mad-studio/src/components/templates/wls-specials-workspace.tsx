@@ -123,7 +123,10 @@ export function WlsSpecialsWorkspace({ entityId, entityName, industry = null, br
       pieceIds.flatMap((id) => {
         const story = stories.get(id)
         if (!story || story.row.price == null) return []
-        const was = Number(story.row.price)
+        // Off the full price: a piece already marked down last week (25%) carries
+        // its full price as wasPrice, so 50% isn't taken off the reduced price.
+        const full = story.row.wasPrice != null && Number(story.row.wasPrice) > Number(story.row.price) ? Number(story.row.wasPrice) : Number(story.row.price)
+        const was = full
         return [{ ...story, was, now: discount ? specialPrice(was, discount) : null } as SpecialStory]
       }),
     [pieceIds, stories, discount?.kind, discount?.value]
