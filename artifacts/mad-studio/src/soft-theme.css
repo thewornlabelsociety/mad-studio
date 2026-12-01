@@ -1,0 +1,62 @@
+/*
+ * Mad Studio, softened but still Mad: rounded corners and lighter lines, while
+ * keeping the black ink, the offset "keycap" shadow, the lime and vermillion
+ * accents and the typewriter labels. Headings go editorial (a fashion serif).
+ * Applied on top of the existing utility classes when <html> has the class
+ * "soft", so every screen changes from one place. Finished artwork inside
+ * [data-artwork] is left exactly as designed.
+ */
+:root.soft {
+  --soft-ink: #111111;
+  --soft-line: rgba(17, 17, 17, 0.16);
+  --soft-paper: #f6f4ef;
+  --soft-radius: 12px;
+  --soft-keycap: 3px 3px 0 0 #111111;
+  --soft-keycap-sm: 2px 2px 0 0 #111111;
+}
+
+:root.soft body {
+  background: var(--soft-paper);
+}
+
+/* Lines: thinner. Panels keep a crisp black edge; dividers and fields go light. */
+:root.soft :where(.border-2, .border-4):not([data-artwork] *) {
+  border-width: 1.5px;
+}
+:root.soft :where([class*="border-mad-black/"], .border-neutral-300, .border-neutral-200, .border-black\/10):not([data-artwork] *) {
+  border-color: var(--soft-line);
+}
+
+/* Shapes: rounded panels and buttons, keycap shadow kept. */
+:root.soft :where(section, aside, nav, .rounded-none, [class*="shadow-keycap"], pre, textarea, select, button, input:not([type="checkbox"]):not([type="radio"]), a[class*="border"]):not([data-artwork], [data-artwork] *) {
+  border-radius: var(--soft-radius);
+}
+:root.soft :where(button, a[class*="border"]):not([data-artwork] *) {
+  border-radius: 9px;
+}
+:root.soft :where(.shadow-keycap):not([data-artwork] *) {
+  box-shadow: var(--soft-keycap);
+  overflow: hidden;
+}
+:root.soft :where(.shadow-keycap-sm):not([data-artwork] *) {
+  box-shadow: var(--soft-keycap-sm);
+  overflow: hidden;
+}
+:root.soft :where(section.border-2):not([data-artwork] *) {
+  background-color: #fff;
+}
+
+/* Headings: editorial serif. Small labels keep the typewriter caps. */
+:root.soft :where(h1.brand-typewriter, h1.font-typewriter, h2.font-typewriter, h3.font-typewriter):not([data-artwork] *) {
+  font-family: "Playfair Display", Georgia, serif;
+  text-transform: none;
+  letter-spacing: -0.005em;
+  font-weight: 700;
+}
+:root.soft :where(h1.brand-typewriter, h1.font-typewriter):not([data-artwork] *) {
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+:root.soft :where(h2.font-typewriter, h3.font-typewriter):not([data-artwork] *) {
+  font-size: 1.05rem;
+}
