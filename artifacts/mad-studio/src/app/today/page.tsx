@@ -239,8 +239,8 @@ export default async function TodayPage({ searchParams }: TodayPageProps) {
               failedCount={failedDispatchCount}
               schedulerPaused={dispatchCronHealth?.stale !== false}
             />
-            {/* The creative director's posts for today. */}
-            <MorningDrafts entityId={activeEntityId} />
+            {/* The creative director's posts for today, made in the brand templates. */}
+            <MorningDrafts entityId={activeEntityId} designedTemplates />
             {/* The day's Story set: hours, arrivals, dot specials, sale, for Instagram and Facebook. */}
             <DailyStorySet
               entityId={activeEntityId}

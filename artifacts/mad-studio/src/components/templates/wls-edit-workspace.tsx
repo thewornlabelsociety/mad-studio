@@ -117,6 +117,8 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
   // Kept as a draft on this device, so leaving the screen keeps the edit.
   const draftKey = `mad.editDraft.${entityId}`
   const [title, setTitle] = useRememberedState<Announcement>(`${draftKey}.title`, DEFAULT_TITLE)
+  // A caption written by the creative director for this edit; the usual one is built when empty.
+  const [directorCaption, setDirectorCaption] = useRememberedState<string>(`${draftKey}.directorCaption`, "")
   const [entries, setEntries] = useRememberedState<EditEntry[]>(`${draftKey}.slides`, [])
   const pieceIds = useMemo(() => entries.flatMap((entry) => (entry.kind === "piece" ? [entry.id] : [])), [entries])
   // Pieces on slides first, then any that are only on a flatlay.
@@ -466,6 +468,7 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
   }
 
   function caption(): string {
+    if (directorCaption.trim()) return directorCaption.trim()
     const lines = everyPiece.flatMap((story, index) => {
       const piece = pieceById.get(story.row.marketingEntityId)
       if (!piece) return []
@@ -1343,6 +1346,27 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
                 ? "Add a piece or a photo slide first."
                 : `The ${slideCount}-slide carousel and its caption go to Studio, ready to schedule.`}
           </p>
+          {directorCaption ? (
+            <div className="mt-2 space-y-1">
+              <label htmlFor="edit-director-caption" className="font-typewriter text-[0.7rem] uppercase tracking-widest text-mad-black/60">
+                Caption from today's draft
+              </label>
+              <textarea
+                id="edit-director-caption"
+                value={directorCaption}
+                onChange={(event) => setDirectorCaption(event.target.value)}
+                rows={5}
+                className="w-full border-2 border-mad-black/20 bg-mad-white px-2 py-1 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setDirectorCaption("")}
+                className="text-xs text-mad-black/60 underline underline-offset-2 hover:text-mad-black"
+              >
+                Use the usual piece-list caption instead
+              </button>
+            </div>
+          ) : null}
         </div>
         <Button
           type="button"
