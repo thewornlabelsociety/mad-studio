@@ -11,6 +11,8 @@ import { promisify } from "node:util"
 
 const execFileAsync = promisify(execFile)
 
+export class ReelError extends Error {}
+
 export const REEL_WIDTH = 1080
 export const REEL_HEIGHT = 1920
 export const REEL_FPS = 30
@@ -95,10 +97,19 @@ export async function renderReel(input: { cards: Buffer[]; music: Buffer | null;
       await writeFile(musicPath, input.music)
     }
     const out = join(dir, "reel.mp4")
-    await execFileAsync("ffmpeg", buildReelArgs({ cards: cardPaths, music: musicPath, out, options }), {
-      timeout: 240_000,
-      maxBuffer: 8 * 1024 * 1024,
-    })
+    try {
+      await execFileAsync("ffmpeg", buildReelArgs({ cards: cardPaths, music: musicPath, out, options }), {
+        timeout: 240_000,
+        maxBuffer: 8 * 1024 * 1024,
+      })
+    } catch (error) {
+      const e = error as NodeJS.ErrnoException & { stderr?: string; killed?: boolean }
+      if (e.code === "ENOENT") throw new ReelError("The server can't make videos: ffmpeg isn't installed.")
+      if (e.killed) throw new ReelError("Making the reel took too long. Try fewer cards.")
+      // ffmpeg's own words, so the real problem shows instead of a guess.
+      const detail = (e.stderr ?? "").trim().split("\n").slice(-3).join(" ").slice(0, 300)
+      throw new ReelError(`ffmpeg couldn't make the reel${detail ? `: ${detail}` : "."}`)
+    }
     return await readFile(out)
   } finally {
     await rm(dir, { recursive: true, force: true })

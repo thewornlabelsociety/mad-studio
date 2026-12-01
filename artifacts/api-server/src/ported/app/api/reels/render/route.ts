@@ -66,6 +66,7 @@ export async function POST(request: Request) {
     return HttpResponse.json({ ok: true, url: publicUrl, seconds: Number((cards.length * (secondsPerCard ?? 2.6) - (cards.length - 1) * 0.45).toFixed(1)) })
   } catch (error) {
     const message = errorMessage(error, "Couldn't make the reel.")
-    return HttpResponse.json({ error: /ENOENT|ffmpeg/i.test(message) ? "The server can't make videos (ffmpeg isn't installed)." : message }, { status: 500 })
+    console.error("[reels/render]", error)
+    return HttpResponse.json({ error: message }, { status: 500 })
   }
 }
