@@ -74,7 +74,7 @@ export function MorningDrafts({ entityId, designedTemplates = false }: { entityI
             className="inline-flex items-center gap-1 border-2 border-mad-black bg-mad-lime px-2 py-1 font-typewriter text-[0.68rem] font-bold tracking-wider uppercase disabled:opacity-60"
           >
             {drafting ? <Loader2 className="size-3 animate-spin" /> : drafts.length > 0 ? <RefreshCw className="size-3" /> : <Sparkles className="size-3" />}
-            {drafting ? "Drafting" : drafts.length > 0 ? "Redo" : "Draft now"}
+            {drafting ? "Drafting" : drafts.length > 0 ? "Draft again" : "Draft now"}
           </button>
         </div>
       </div>
