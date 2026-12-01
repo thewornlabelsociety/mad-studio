@@ -927,6 +927,19 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
                     {story && !ready(story) ? (
                       <span className="text-[11px] text-mad-black/55">{cuttingId === id ? "Cutting out…" : "Waiting"}</span>
                     ) : null}
+                    {slide.kind === "piece" ? (
+                      // Swap this piece for another from stock, in the same place.
+                      <PiecePicker
+                        label="piece"
+                        swapping
+                        options={options}
+                        onPick={(pieceId) =>
+                          setEntries((current) =>
+                            current.map((entry) => (entry.kind === "piece" && entry.id === id ? { kind: "piece", id: pieceId } : entry))
+                          )
+                        }
+                      />
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => moveEntry(id, -1)}

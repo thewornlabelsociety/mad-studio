@@ -327,7 +327,7 @@ export function WlsThisOrThatWorkspace({ entityId, entityName, industry = null, 
                             "Loading piece"
                           )}
                         </span>
-                        <PiecePicker label="piece" quiet options={options} onPick={(id) => setSide(n, index, id)} />
+                        <PiecePicker label="piece" swapping options={options} onPick={(id) => setSide(n, index, id)} />
                       </div>
                     )
                   })}
