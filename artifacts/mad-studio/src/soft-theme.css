@@ -99,3 +99,12 @@
 :root.soft.dark-menu aside :where(.border-t) {
   border-color: rgba(255, 255, 255, 0.12);
 }
+
+/* Two-way switches (Manual / Auto and the like): one rounded pill-box, square inside. */
+:root.soft :where([role="group"][class*="border"]):not([data-artwork] *) {
+  border-radius: 9px;
+  overflow: hidden;
+}
+:root.soft :where([role="group"][class*="border"] > button):not([data-artwork] *) {
+  border-radius: 0;
+}
