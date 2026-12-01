@@ -11,7 +11,7 @@
   --soft-line: rgba(17, 17, 17, 0.16);
   /* Crisp white page; cards a touch warmer so they sit off it. */
   --soft-paper: #ffffff;
-  --soft-card: #fbf9f4;
+  --soft-card: #fefdfb;
   --soft-radius: 12px;
   --soft-keycap: 3px 3px 0 0 #111111;
   --soft-keycap-sm: 2px 2px 0 0 #111111;
@@ -126,10 +126,13 @@
 :root.soft [data-card-head] :where(.text-mad-vermillion, [data-card-sub]) {
   color: rgba(255, 255, 255, 0.68);
 }
-:root.soft [data-card-head] :where(a, button, [role="group"]):not(.bg-mad-lime):not(.bg-mad-black) {
+:root.soft [data-card-head] :where(a[class*="border"], button[class*="border"], [role="group"]):not(.bg-mad-lime):not(.bg-mad-black) {
   background-color: #ffffff;
   color: #111111;
   border-color: #ffffff;
+}
+:root.soft [data-card-head] :where(a:not([class*="border"])) {
+  color: #ffffff;
 }
 :root.soft [data-card-head] :where(.bg-mad-black) {
   border-color: #ffffff;
