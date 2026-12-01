@@ -85,6 +85,9 @@ const draftSchema = z.object({
 
 const planSchema = z.object({ drafts: z.array(draftSchema) })
 
+/** Themes that need marketplace sellers' own listings, which aren't synced to Mad Studio yet. */
+const NEEDS_SELLER_PIECES = new Set(["seller_spotlight"])
+
 /** Themes whose template needs pieces laid out a particular way. */
 const THEME_HINTS: Record<string, string> = {
   this_or_that:
@@ -107,6 +110,7 @@ function systemPrompt(brief: Brief): string {
     "Plain NZ English. No emojis. No exclamation-mark spam. Short lines that read well on a phone.",
     "Only use facts from the briefing. Never invent prices, offers, dates, venues or claims.",
     "Only feature pieces by the exact ids listed under 'Pieces available'. Use each piece once across all drafts.",
+    "Every listed piece is the shop's own stock on the rail now. Never present it as a marketplace seller's piece, or as something the shop wants to buy.",
     "Match each piece to the theme: sale themes use pieces with a 'was' price or this week's dots; a vibe edit uses one vibe; designer drops use known designer labels.",
     "Don't repeat an angle from the last 30 days. Tie in the season or a coming date when it fits naturally.",
     "Lean into what the best-performing posts have in common (the kind of piece, the angle, the vibe) and steer away from the weakest.",
@@ -199,7 +203,9 @@ export async function runDirector(supabase: SupabaseClient, entityId: string, op
   const configured = Number((entity?.brand_identity as Record<string, unknown> | null)?.director_daily_count)
   const count = opts.count ?? (Number.isInteger(configured) && configured > 0 ? Math.min(configured, 6) : 3)
 
-  const due = dueThemes(themes, now)
+  // Mad Studio only has the shop's own stock, not marketplace sellers' listings,
+  // so a seller spotlight can't be made honestly yet. Skip it until seller pieces sync in.
+  const due = dueThemes(themes.filter((t) => !NEEDS_SELLER_PIECES.has(t.key)), now)
   const slots = pickSlots(due, count)
   if (slots.length === 0) return { created: 0, due: 0, drafts: [], note: "Nothing is due today. Change how often themes post, or draft one by hand." }
 
