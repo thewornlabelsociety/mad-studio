@@ -9,7 +9,9 @@
 :root.soft {
   --soft-ink: #111111;
   --soft-line: rgba(17, 17, 17, 0.16);
-  --soft-paper: #f6f4ef;
+  /* Crisp white page; cards a touch warmer so they sit off it. */
+  --soft-paper: #ffffff;
+  --soft-card: #fbf9f4;
   --soft-radius: 12px;
   --soft-keycap: 3px 3px 0 0 #111111;
   --soft-keycap-sm: 2px 2px 0 0 #111111;
@@ -42,8 +44,8 @@
   box-shadow: var(--soft-keycap-sm);
   overflow: hidden;
 }
-:root.soft :where(section.border-2):not([data-artwork] *) {
-  background-color: #fff;
+:root.soft :where(section.border-2, .shadow-keycap, .shadow-keycap-sm, details.border-2):not([data-artwork] *) {
+  background-color: var(--soft-card);
 }
 
 /* Headings: editorial serif. Small labels keep the typewriter caps. */
@@ -59,4 +61,11 @@
 }
 :root.soft :where(h2.font-typewriter, h3.font-typewriter):not([data-artwork] *) {
   font-size: 1.05rem;
+}
+
+/* The side menu: white like the page, not grey, with one clean edge. */
+:root.soft :where(aside[class*="bg-neutral-100"]) {
+  background-color: #ffffff;
+  border-right: 1.5px solid #111111;
+  border-radius: 0;
 }

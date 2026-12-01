@@ -1,5 +1,6 @@
 import { cookies, redirect } from "@/lib/next-compat"
 
+import { TodayHeader } from "@/components/today/today-header"
 import { MorningDrafts } from "@/components/director/morning-drafts"
 import {
   getAccessibleEntities,
@@ -231,30 +232,47 @@ export default async function TodayPage({ searchParams }: TodayPageProps) {
       }
     >
       {isWls ? (
-        // Worn Label: Stories, today's feed post, and alerts only when needed.
+        // Worn Label: one line of what today is, then the posts, then the Stories.
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto grid w-full min-w-0 max-w-6xl grid-cols-1 gap-3 px-3 py-3 md:px-4">
-            <TodayAlerts
+          <div className="mx-auto grid w-full min-w-0 max-w-6xl grid-cols-1 gap-5 px-3 py-4 md:px-4">
+            <TodayHeader
               entityId={activeEntityId}
+              booked={armedRows}
               failedCount={failedDispatchCount}
               schedulerPaused={dispatchCronHealth?.stale !== false}
             />
-            {/* The creative director's posts for today, made in the brand templates. */}
-            <MorningDrafts entityId={activeEntityId} designedTemplates />
-            {/* The day's Story set: hours, arrivals, dot specials, sale, for Instagram and Facebook. */}
-            <DailyStorySet
-              entityId={activeEntityId}
-              entityName={activeEntity.name}
-              industry={activeEntity.industry}
-              brandIdentity={storyBrandIdentity}
-            />
-            <MorningStoryFeed
-              entityId={activeEntityId}
-              entityName={activeEntity.name}
-              industry={activeEntity.industry}
-              brandIdentity={storyBrandIdentity}
-            />
-            <TodayFeedPost entityId={activeEntityId} />
+
+            <section aria-labelledby="today-posts" className="grid gap-2">
+              <h2 id="today-posts" className="font-typewriter text-xs font-bold tracking-widest uppercase">Posts</h2>
+              {/* The creative director's posts for today, made in the brand templates. */}
+              <MorningDrafts entityId={activeEntityId} designedTemplates wide />
+            </section>
+
+            <section aria-labelledby="today-stories" className="grid gap-2">
+              <h2 id="today-stories" className="font-typewriter text-xs font-bold tracking-widest uppercase">Stories</h2>
+              {/* The day's Story set: hours, arrivals, dot specials, sale, for Instagram and Facebook. */}
+              <DailyStorySet
+                entityId={activeEntityId}
+                entityName={activeEntity.name}
+                industry={activeEntity.industry}
+                brandIdentity={storyBrandIdentity}
+              />
+              <details className="group border-2 border-mad-black/20 bg-mad-white">
+                <summary className="cursor-pointer list-none px-3 py-2 text-sm font-semibold">
+                  Post one piece on its own
+                  <span className="ml-2 font-normal text-neutral-500">A single Story for any new arrival</span>
+                </summary>
+                <div className="border-t border-neutral-200 p-3">
+                  <MorningStoryFeed
+                    entityId={activeEntityId}
+                    entityName={activeEntity.name}
+                    industry={activeEntity.industry}
+                    brandIdentity={storyBrandIdentity}
+                  />
+                </div>
+              </details>
+            </section>
+
             {/* A stock call-out the shop has just emailed, ready for socials. */}
             <ShopCalloutCard entityId={activeEntityId} />
             <ComingUp entityId={activeEntityId} compact />
