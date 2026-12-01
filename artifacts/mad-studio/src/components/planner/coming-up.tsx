@@ -112,7 +112,7 @@ export function ComingUp({
   if (compact) {
     return (
       <section aria-labelledby="coming-up-heading" className="border-2 border-mad-black bg-white p-3">
-        <div className="flex items-center justify-between gap-2">
+        <div data-card-head="inset" className="flex items-center justify-between gap-2">
           <h2 id="coming-up-heading" className="flex items-center gap-1.5 font-typewriter text-xs uppercase tracking-widest">
             <CalendarDays className="size-3.5" aria-hidden />
             Coming up
@@ -121,7 +121,7 @@ export function ComingUp({
             All dates
           </Link>
         </div>
-        <ul className="mt-2 grid gap-1.5">
+        <ul className="mt-3 grid gap-1.5">
           {moments.slice(0, 3).map((moment) => (
             <li key={`${moment.id}-${moment.start.getTime()}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="min-w-0">

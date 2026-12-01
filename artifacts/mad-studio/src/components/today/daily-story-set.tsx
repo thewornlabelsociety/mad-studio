@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { AlertTriangle, CalendarCheck, Check, Loader2, Pencil, RefreshCw, Scissors, Sparkles, Undo2 } from "lucide-react"
+import { AlertTriangle, CalendarCheck, Check, Download, Link2, Loader2, Pencil, RefreshCw, Scissors, Share2, Sparkles, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -27,7 +27,15 @@ import {
   setPostTime,
 } from "@/lib/templates/daily-story-set"
 import { pieceType, TODAY_STORY_CORNER, useStoryCardStyle, withoutPrices } from "@/lib/templates/story-card-style"
-import { bakeStoryPng, markInStorySet, useKitStories, type KitStory } from "@/lib/templates/use-kit-stories"
+import {
+  bakeStoryPng,
+  copyStoryLink,
+  markInStorySet,
+  onTouchDevice,
+  shareOrDownloadStory,
+  useKitStories,
+  type KitStory,
+} from "@/lib/templates/use-kit-stories"
 import { nzDateKey, parseWebsiteHours, type WebsiteContact } from "@/lib/templates/wls-opening-hours"
 import { useBrandSetting } from "@/lib/use-brand-setting"
 import { cn } from "@/lib/utils"
@@ -81,6 +89,8 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
   const [booking, setBooking] = useState(false)
   const autoTried = useRef(false)
   const nodes = useRef<Record<string, HTMLDivElement | null>>({})
+  const [savingOne, setSavingOne] = useState<string | null>(null)
+  const [onPhone] = useState(onTouchDevice)
 
   // Cutouts only for the pieces in the set (the list comes first).
   const [cutoutIds, setCutoutIds] = useState<string[]>([])
@@ -372,6 +382,23 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     }
   }
 
+  /** Save one piece's Story to post by hand, so a shop link sticker can go on it. */
+  async function saveOne(story: KitStory) {
+    const id = story.row.marketingEntityId
+    const node = nodes.current[id]
+    if (!node || savingOne) return
+    setSavingOne(id)
+    try {
+      const baked = await bakeStoryPng(node)
+      const result = await shareOrDownloadStory({ ...baked, filename: `wls-story-${story.row.websiteItemId}.png` })
+      if (result === "downloaded") toast.success("Story image downloaded. Post it, then add a link sticker with the shop link.")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't save the image.")
+    } finally {
+      setSavingOne(null)
+    }
+  }
+
   /** Check the shop for new stock and markdowns, then rebuild the set from scratch. */
   async function refresh() {
     if (refreshing) return
@@ -460,12 +487,12 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
   let lastSection = ""
   return (
     <section aria-labelledby="daily-set-heading" className="grid gap-3 border-2 border-mad-black bg-white p-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div data-card-head="inset" className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 id="daily-set-heading" className="flex items-center gap-1.5 font-typewriter text-xs font-bold uppercase tracking-widest">
             <Sparkles className="size-3.5" aria-hidden /> Today&apos;s Story set
           </h2>
-          <p className="mt-0.5 text-xs text-mad-black/60">
+          <p className="mt-0.5 text-xs text-mad-black/60" data-card-sub>
             {included.length} frames · Instagram and Facebook Stories · {status}
           </p>
         </div>
@@ -586,6 +613,38 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
                       className="inline-flex size-6 items-center justify-center border border-mad-black/40 hover:border-mad-black disabled:opacity-40"
                     >
                       <Pencil className="size-3" aria-hidden />
+                    </button>
+                  </div>
+                ) : null}
+                {story ? (
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => void saveOne(story)}
+                      disabled={Boolean(cutting) || savingOne != null}
+                      title="Save this Story to post on its own with a link sticker"
+                      aria-label={`Save the ${frame.label} Story`}
+                      className="inline-flex h-6 flex-1 items-center justify-center gap-1 border border-mad-black/40 text-[11px] font-semibold hover:border-mad-black disabled:opacity-40"
+                    >
+                      {savingOne === frame.id ? (
+                        <Loader2 className="size-3 animate-spin" aria-hidden />
+                      ) : onPhone ? (
+                        <Share2 className="size-3" aria-hidden />
+                      ) : (
+                        <Download className="size-3" aria-hidden />
+                      )}
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copyStoryLink(story.row.destinationUrl)}
+                      disabled={!story.row.destinationUrl}
+                      title="Copy the shop link for a link sticker"
+                      aria-label={`Copy the shop link for ${frame.label}`}
+                      className="inline-flex h-6 flex-1 items-center justify-center gap-1 border border-mad-black/40 text-[11px] font-semibold hover:border-mad-black disabled:opacity-40"
+                    >
+                      <Link2 className="size-3" aria-hidden />
+                      Link
                     </button>
                   </div>
                 ) : null}

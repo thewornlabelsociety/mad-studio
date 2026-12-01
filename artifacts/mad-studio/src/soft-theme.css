@@ -11,7 +11,7 @@
   --soft-line: rgba(17, 17, 17, 0.16);
   /* Crisp white page; cards a touch warmer so they sit off it. */
   --soft-paper: #ffffff;
-  --soft-card: #fbf9f4;
+  --soft-card: #fefdfb;
   --soft-radius: 12px;
   --soft-keycap: 3px 3px 0 0 #111111;
   --soft-keycap-sm: 2px 2px 0 0 #111111;
@@ -98,4 +98,49 @@
 }
 :root.soft.dark-menu aside :where(.border-t) {
   border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Two-way switches (Manual / Auto and the like): one rounded pill-box, square inside. */
+:root.soft :where([role="group"][class*="border"]):not([data-artwork] *) {
+  border-radius: 9px;
+  overflow: hidden;
+}
+:root.soft :where([role="group"][class*="border"] > button):not([data-artwork] *) {
+  border-radius: 0;
+}
+
+/* Card heading bars: dark charcoal with white words, like the side menu.
+   Lime (anything AI) stays lime; other buttons sit on it as white boxes. */
+:root.soft :where([data-card-head]) {
+  background-color: #1c1a18;
+  color: #ffffff;
+  border-bottom-color: #1c1a18;
+}
+:root.soft :where([data-card-head="inset"]) {
+  margin: -0.75rem -0.75rem 0;
+  padding: 0.75rem;
+}
+:root.soft [data-card-head] :where(h2, h3, p, span:not(button span)) {
+  color: #ffffff;
+}
+:root.soft [data-card-head] :where(.text-mad-vermillion, [data-card-sub]) {
+  color: rgba(255, 255, 255, 0.68);
+}
+:root.soft [data-card-head] :where(a[class*="border"], button[class*="border"], [role="group"]):not(.bg-mad-lime):not(.bg-mad-black) {
+  background-color: #ffffff;
+  color: #111111;
+  border-color: #ffffff;
+}
+:root.soft [data-card-head] :where(a:not([class*="border"])) {
+  color: #ffffff;
+}
+:root.soft [data-card-head] :where(.bg-mad-black) {
+  border-color: #ffffff;
+}
+:root.soft [data-card-head] :where(.bg-mad-lime) {
+  border-color: #ccff00;
+  color: #111111;
+}
+:root.soft :where(section:has(> [data-card-head])) {
+  overflow: hidden;
 }
