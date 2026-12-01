@@ -99,7 +99,7 @@ export function MorningDrafts({ entityId, designedTemplates = false }: { entityI
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-semibold">{draft.status === "approved" ? "Used" : "Skipped"}:</span> {draft.title}
               </span>
-              {draft.status === "skipped" ? (
+              {draft.status === "skipped" || draft.status === "approved" ? (
                 <button
                   type="button"
                   className="inline-flex items-center gap-1 hover:text-mad-black"
