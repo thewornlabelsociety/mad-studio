@@ -48,20 +48,7 @@
   background-color: var(--soft-card);
 }
 
-/* Headings: editorial serif. Small labels keep the typewriter caps. */
-:root.soft :where(h1.brand-typewriter, h1.font-typewriter, h2.font-typewriter, h3.font-typewriter):not([data-artwork] *) {
-  font-family: "Playfair Display", Georgia, serif;
-  text-transform: none;
-  letter-spacing: -0.005em;
-  font-weight: 700;
-}
-:root.soft :where(h1.brand-typewriter, h1.font-typewriter):not([data-artwork] *) {
-  font-size: 1.75rem;
-  line-height: 1.1;
-}
-:root.soft :where(h2.font-typewriter, h3.font-typewriter):not([data-artwork] *) {
-  font-size: 1.05rem;
-}
+/* Headings keep the typewriter caps, the same as the small labels and buttons. */
 
 /* The side menu: white like the page, not grey, with one clean edge. */
 :root.soft :where(aside[class*="bg-neutral-100"]) {
