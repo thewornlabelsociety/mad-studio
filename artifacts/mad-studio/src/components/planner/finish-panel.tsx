@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { ArrowRight, CalendarCheck, CalendarPlus, Loader2, X } from "lucide-react"
+import { ArrowRight, CalendarCheck, CalendarPlus, Clapperboard, Loader2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { PlatformIcon } from "@/components/ui/app-icons"
@@ -100,6 +100,10 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
   const [tags, setTags] = useState<string[]>([])
   const [newTag, setNewTag] = useState("")
   const [saving, setSaving] = useState<"draft" | "scheduled" | null>(null)
+  // A reel made from the Story cards (or the slides), posted beside the feed post.
+  const [reelUrl, setReelUrl] = useState<string | null>(null)
+  const [reelOn, setReelOn] = useState(false)
+  const [makingReel, setMakingReel] = useState(false)
 
   useEffect(() => {
     open = (next) => {
@@ -111,6 +115,9 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
       setTags(buildStudioOptimizationTags({ brandName, industry, titleHint: next.title }))
       setNewTag("")
       setSaving(null)
+      setReelUrl(null)
+      setReelOn(false)
+      setMakingReel(false)
       setRequest(next)
     }
     return () => {
@@ -136,9 +143,32 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
     setNewTag("")
   }
 
+  async function makeReel() {
+    if (!request) return
+    setMakingReel(true)
+    try {
+      // Story cards are already 9:16; without them, the slides go in on black.
+      const cards = request.story ? await request.story() : request.urls
+      if (cards.length === 0) throw new Error("There are no cards to make a reel from yet.")
+      const response = await fetch("/api/reels/render", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ entityId: request.entityId, cardUrls: cards.slice(0, 12) }),
+      })
+      const body = (await response.json().catch(() => ({}))) as { url?: string; error?: string }
+      if (!response.ok || !body.url) throw new Error(body.error ?? "Couldn't make the reel.")
+      setReelUrl(body.url)
+      setReelOn(true)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't make the reel.")
+    } finally {
+      setMakingReel(false)
+    }
+  }
+
   async function save(status: "draft" | "scheduled") {
     if (!request || !when) return
-    if (channels.length === 0) {
+    if (channels.length === 0 && !(reelOn && reelUrl)) {
       toast.error("Pick at least one place to post.")
       return
     }
@@ -172,6 +202,18 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
           title: `${request.title} Story`,
           caption: "",
           mediaUrls: frames,
+          hour: when.getHours(),
+          time: when,
+        })
+      }
+      // The reel posts as a video on Instagram (as a Reel) and Facebook.
+      if (reelOn && reelUrl) {
+        drafts.push({
+          kind: `${request.kind}_reel`,
+          platforms: ["instagram_feed", "facebook"],
+          title: `${request.title} Reel`,
+          caption: mergeCaptionWithTags(caption, tags),
+          mediaUrls: [reelUrl],
           hour: when.getHours(),
           time: when,
         })
@@ -268,6 +310,35 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
                     )
                   })}
                 </div>
+              </div>
+
+              <div className="grid gap-1.5">
+                <span className={label}>Reel</span>
+                {reelUrl ? (
+                  <div className="flex items-start gap-3">
+                    <video src={reelUrl} controls playsInline muted className="h-56 w-auto border-2 border-mad-black bg-black" />
+                    <div className="grid gap-2 text-xs">
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={reelOn} onChange={(e) => setReelOn(e.target.checked)} className="size-4 accent-black" />
+                        Post the reel too (Instagram and Facebook)
+                      </label>
+                      <a href={reelUrl} download className="underline underline-offset-2">Download the video</a>
+                      <button type="button" onClick={() => void makeReel()} disabled={makingReel} className="justify-self-start underline underline-offset-2">
+                        Make it again
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void makeReel()}
+                    disabled={makingReel}
+                    className="flex h-9 items-center gap-1.5 justify-self-start border-2 border-mad-black px-3 text-xs hover:bg-[#F4EFE6] disabled:opacity-60"
+                  >
+                    {makingReel ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Clapperboard className="size-3.5" aria-hidden />}
+                    {makingReel ? "Making the reel…" : "Make a reel from these cards"}
+                  </button>
+                )}
               </div>
 
               <label className="grid gap-1">
