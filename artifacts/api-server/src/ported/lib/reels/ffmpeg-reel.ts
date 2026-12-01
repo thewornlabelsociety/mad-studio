@@ -13,6 +13,14 @@ const execFileAsync = promisify(execFile)
 
 export class ReelError extends Error {}
 
+/** The lines of ffmpeg's output that say what went wrong, not its closing summary. */
+export function ffmpegDetail(error: unknown): string {
+  const stderr = String((error as { stderr?: string })?.stderr ?? "").trim()
+  const lines = stderr.split("\n").map((l) => l.trim()).filter(Boolean)
+  const telling = lines.filter((l) => /error|invalid|cannot|could not|unknown|not divisible|failed/i.test(l) && !/Task finished|Terminating thread|Nothing was written/i.test(l))
+  return (telling.length ? telling.slice(0, 3) : lines.slice(-3)).join(" | ").slice(0, 400)
+}
+
 export const REEL_WIDTH = 1080
 export const REEL_HEIGHT = 1920
 export const REEL_FPS = 30
@@ -62,6 +70,8 @@ export function buildReelArgs(input: { cards: string[]; music: string | null; ou
     last = label
   }
   if (cards.length === 1) filters.push(`[c0]null[vout]`)
+  // One clean, even-sized, square-pixel 30fps stream for the encoder.
+  filters.push(`[vout]fps=${REEL_FPS},scale=${REEL_WIDTH}:${REEL_HEIGHT},setsar=1,format=yuv420p[vfinal]`)
 
   const total = reelDuration(cards.length, o)
   if (music) {
@@ -69,11 +79,11 @@ export function buildReelArgs(input: { cards: string[]; music: string | null; ou
     filters.push(`[${cards.length}:a]atrim=0:${total.toFixed(3)},afade=t=in:d=0.3,afade=t=out:st=${fadeStart}:d=1.2,asetpts=PTS-STARTPTS[aout]`)
   }
 
-  args.push("-filter_complex", filters.join(";"), "-map", "[vout]")
+  args.push("-filter_complex", filters.join(";"), "-map", "[vfinal]")
   if (music) args.push("-map", "[aout]", "-c:a", "aac", "-b:a", "160k")
   args.push(
     "-t", total.toFixed(3),
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-profile:v", "high",
     "-r", String(REEL_FPS), "-movflags", "+faststart",
     out
   )
@@ -99,17 +109,25 @@ export async function renderReel(input: { cards: Buffer[]; music: Buffer | null;
       await writeFile(musicPath, input.music)
     }
     const out = join(dir, "reel.mp4")
-    try {
-      await execFileAsync("ffmpeg", buildReelArgs({ cards: cardPaths, music: musicPath, out, options }), {
+    const run = (o: ReelOptions) =>
+      execFileAsync("ffmpeg", buildReelArgs({ cards: cardPaths, music: musicPath, out, options: o }), {
         timeout: 240_000,
         maxBuffer: 8 * 1024 * 1024,
       })
+    try {
+      try {
+        await run(options)
+      } catch (first) {
+        // Some ffmpeg builds choke on the push-in; a still version is better than none.
+        if (options.motion !== "push" || (first as NodeJS.ErrnoException).code === "ENOENT") throw first
+        console.warn("[reels] push-in failed, trying without motion:", ffmpegDetail(first))
+        await run({ ...options, motion: "still" })
+      }
     } catch (error) {
-      const e = error as NodeJS.ErrnoException & { stderr?: string; killed?: boolean }
+      const e = error as NodeJS.ErrnoException & { killed?: boolean }
       if (e.code === "ENOENT") throw new ReelError("The server can't make videos: ffmpeg isn't installed.")
       if (e.killed) throw new ReelError("Making the reel took too long. Try fewer cards.")
-      // ffmpeg's own words, so the real problem shows instead of a guess.
-      const detail = (e.stderr ?? "").trim().split("\n").slice(-3).join(" ").slice(0, 300)
+      const detail = ffmpegDetail(error)
       throw new ReelError(`ffmpeg couldn't make the reel${detail ? `: ${detail}` : "."}`)
     }
     return await readFile(out)
