@@ -1,5 +1,6 @@
 import { cookies, redirect } from "@/lib/next-compat"
 
+import { MorningDrafts } from "@/components/director/morning-drafts"
 import {
   getAccessibleEntities,
   getActiveOrganizationId,
@@ -238,6 +239,8 @@ export default async function TodayPage({ searchParams }: TodayPageProps) {
               failedCount={failedDispatchCount}
               schedulerPaused={dispatchCronHealth?.stale !== false}
             />
+            {/* The creative director's posts for today, made in the brand templates. */}
+            <MorningDrafts entityId={activeEntityId} designedTemplates />
             {/* The day's Story set: hours, arrivals, dot specials, sale, for Instagram and Facebook. */}
             <DailyStorySet
               entityId={activeEntityId}
@@ -260,6 +263,9 @@ export default async function TodayPage({ searchParams }: TodayPageProps) {
       ) : (
         <>
           <div className="min-h-0 flex-1 overflow-y-auto md:hidden">
+            <div className="mx-3 mt-3">
+              <MorningDrafts entityId={activeEntityId} />
+            </div>
             <TodayChecklist
               entityId={activeEntityId}
               failedCount={failedDispatchCount}

@@ -7,6 +7,7 @@ export type AgentType =
   | "website_intake"
   | "post_mortem"
   | "media_inspect"
+  | "creative_director"
 
 export type TokenUsage = {
   promptTokens: number
@@ -67,6 +68,13 @@ function envFallbackRates(modelUsed: string): {
     : modelUsed.toLowerCase().includes("gpt")
       ? "openai"
       : "google"
+
+  // A Claude Sonnet model missing from ai_model_pricing was being costed at the
+  // cheap default, under-reporting it many times over. Use the Sonnet row's
+  // rate (US$3 in / $15 out per million) until an exact row is added.
+  if (!inputEnv && !outputEnv && /claude.*sonnet|sonnet/i.test(modelUsed)) {
+    return { provider: "anthropic", inputRate: 3, outputRate: 15 }
+  }
 
   return {
     provider: providerGuess,

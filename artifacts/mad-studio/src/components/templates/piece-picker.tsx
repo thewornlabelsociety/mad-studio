@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Plus, Search } from "lucide-react"
+import { ArrowRightLeft, Plus, Search } from "lucide-react"
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { matchesQuery } from "@/lib/templates/week-outfits"
@@ -24,6 +24,7 @@ export function PiecePicker({
   adding = false,
   addText,
   quiet = false,
+  swapping = false,
 }: {
   /** e.g. "top", for the button's name and the search placeholder. */
   label: string
@@ -33,6 +34,8 @@ export function PiecePicker({
   addText?: string
   /** A smaller outlined add button, for a row of them. */
   quiet?: boolean
+  /** A labelled "Swap" button that replaces the piece in place. */
+  swapping?: boolean
   options: PickerOption[]
   onPick: (id: string) => void
 }) {
@@ -41,7 +44,16 @@ export function PiecePicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {adding ? (
+        {swapping ? (
+          <button
+            type="button"
+            title={`Swap for a different ${label} from stock`}
+            className="flex h-7 items-center gap-1 border border-mad-black/40 bg-white px-2 text-xs hover:border-mad-black hover:bg-[#F4EFE6]"
+          >
+            <ArrowRightLeft className="size-3.5" aria-hidden />
+            Swap
+          </button>
+        ) : adding ? (
           <button
             type="button"
             title={addText ? `Search the stock: ${addText.toLowerCase()}` : `Search the stock for a ${label} to add`}

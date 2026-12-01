@@ -46,6 +46,8 @@ export type PulledArrival = {
   markdown?: ListingMarkdown
   /** Shop-floor dot colour ("Yellow"); null when the feed has none for this piece. */
   dotColour?: string | null
+  /** A marketplace seller's piece: their public name and storefront handle. Null for the shop's own stock; left out by feeds without it. */
+  seller?: { name: string; handle: string | null } | null
   availability: ListingAvailability
   listing_url: string | null
 }
@@ -212,6 +214,15 @@ export function resolveArrivalFeedCandidates(input: {
   }
 
   return candidates
+}
+
+/** A marketplace seller's piece (not the shop's own stock), from the Worn Label feed. */
+function sellerFromRecord(record: Record<string, unknown>): { name: string; handle: string | null } | null {
+  if (record.sourceProject === "wls_shop") return null
+  const name = typeof record.sellerName === "string" ? record.sellerName.trim() : ""
+  if (!name) return null
+  const handle = typeof record.sellerHandle === "string" && record.sellerHandle.trim() ? record.sellerHandle.trim() : null
+  return { name: name.slice(0, 80), handle }
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -422,6 +433,7 @@ function parseWornLabelListings(payload: unknown): PulledArrival[] {
           discountedAt: stringField(record, "discountedAt"),
         }),
         dotColour: normalizeDotColour(stringField(record, "dotColour", "colorCode", "color_code")),
+        seller: sellerFromRecord(record),
         availability: classifyWornLabelAvailability(record),
         listing_url:
           listingUrlFromRecord(record) ?? wornLabelProductUrl(record),

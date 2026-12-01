@@ -73,12 +73,12 @@ const TITLE_PICKS = ["Race day ready", "Wedding guest", "Back to work", "Date ni
 type EditEntry =
   | { kind: "piece"; id: string }
   | { kind: "flatlay"; id: string; pieceIds: string[] }
-  | { kind: "photo"; id: string; url: string }
+  | { kind: "photo"; id: string; url: string; headline?: string; line?: string }
 /** An entry ready to draw: pieces carry their Story data. */
 type EditSlide =
   | { kind: "piece"; id: string; story: KitStory }
   | { kind: "flatlay"; id: string; pieceIds: string[]; story: null }
-  | { kind: "photo"; id: string; url: string; story: null }
+  | { kind: "photo"; id: string; url: string; headline?: string; line?: string; story: null }
 
 type Props = {
   entityId: string
@@ -117,6 +117,8 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
   // Kept as a draft on this device, so leaving the screen keeps the edit.
   const draftKey = `mad.editDraft.${entityId}`
   const [title, setTitle] = useRememberedState<Announcement>(`${draftKey}.title`, DEFAULT_TITLE)
+  // A caption written by the creative director for this edit; the usual one is built when empty.
+  const [directorCaption, setDirectorCaption] = useRememberedState<string>(`${draftKey}.directorCaption`, "")
   const [entries, setEntries] = useRememberedState<EditEntry[]>(`${draftKey}.slides`, [])
   const pieceIds = useMemo(() => entries.flatMap((entry) => (entry.kind === "piece" ? [entry.id] : [])), [entries])
   // Pieces on slides first, then any that are only on a flatlay.
@@ -399,6 +401,10 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
   }
 
   /** A full-bleed photo slide (a styled look or mood shot) at the end of the carousel. */
+  function setPhotoWords(id: string, words: { headline?: string; line?: string }) {
+    setEntries((current) => current.map((entry) => (entry.kind === "photo" && entry.id === id ? { ...entry, ...words } : entry)))
+  }
+
   async function addPhotoSlide(file: File | undefined) {
     if (!file || !hasRoom()) return
     setPhotoSlideBusy(true)
@@ -466,6 +472,7 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
   }
 
   function caption(): string {
+    if (directorCaption.trim()) return directorCaption.trim()
     const lines = everyPiece.flatMap((story, index) => {
       const piece = pieceById.get(story.row.marketingEntityId)
       if (!piece) return []
@@ -861,6 +868,26 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
                             ? `${slide.pieceIds.length} of ${FLATLAY_PIECES_MAX} pieces, set them up below`
                             : "Your photo, full bleed"}
                       </span>
+                      {slide.kind === "photo" ? (
+                        <span className="mt-1 flex gap-1">
+                          <input
+                            value={slide.headline ?? ""}
+                            maxLength={24}
+                            placeholder="Words, e.g. Swimwear"
+                            aria-label={`Words on photo slide ${index + 1}`}
+                            onChange={(event) => setPhotoWords(id, { headline: event.target.value })}
+                            className="h-7 min-w-0 flex-1 border border-mad-black/40 px-1.5 text-xs"
+                          />
+                          <input
+                            value={slide.line ?? ""}
+                            maxLength={40}
+                            placeholder="Small line"
+                            aria-label={`Small line on photo slide ${index + 1}`}
+                            onChange={(event) => setPhotoWords(id, { line: event.target.value })}
+                            className="h-7 w-24 border border-mad-black/30 px-1.5 text-xs"
+                          />
+                        </span>
+                      ) : null}
                     </span>
                     {story ? (
                       <FabricPicker
@@ -899,6 +926,19 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
                     ) : null}
                     {story && !ready(story) ? (
                       <span className="text-[11px] text-mad-black/55">{cuttingId === id ? "Cutting out…" : "Waiting"}</span>
+                    ) : null}
+                    {slide.kind === "piece" ? (
+                      // Swap this piece for another from stock, in the same place.
+                      <PiecePicker
+                        label="piece"
+                        swapping
+                        options={options}
+                        onPick={(pieceId) =>
+                          setEntries((current) =>
+                            current.map((entry) => (entry.kind === "piece" && entry.id === id ? { kind: "piece", id: pieceId } : entry))
+                          )
+                        }
+                      />
                     ) : null}
                     <button
                       type="button"
@@ -1203,6 +1243,8 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
                   background={background}
                   brandName={entityName}
                   photoUrl={slide.url}
+                  headline={slide.headline}
+                  line={slide.line}
                   className="rounded-sm shadow-md"
                 />
               ) : null}
@@ -1285,6 +1327,8 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
                       background={background}
                       brandName={entityName}
                       photoUrl={slide.url}
+                      headline={slide.headline}
+                      line={slide.line}
                       story
                     />
                   </div>
@@ -1343,6 +1387,27 @@ export function WlsEditWorkspace({ entityId, entityName, industry = null, brandI
                 ? "Add a piece or a photo slide first."
                 : `The ${slideCount}-slide carousel and its caption go to Studio, ready to schedule.`}
           </p>
+          {directorCaption ? (
+            <div className="mt-2 space-y-1">
+              <label htmlFor="edit-director-caption" className="font-typewriter text-[0.7rem] uppercase tracking-widest text-mad-black/60">
+                Caption from today's draft
+              </label>
+              <textarea
+                id="edit-director-caption"
+                value={directorCaption}
+                onChange={(event) => setDirectorCaption(event.target.value)}
+                rows={5}
+                className="w-full border-2 border-mad-black/20 bg-mad-white px-2 py-1 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setDirectorCaption("")}
+                className="text-xs text-mad-black/60 underline underline-offset-2 hover:text-mad-black"
+              >
+                Use the usual piece-list caption instead
+              </button>
+            </div>
+          ) : null}
         </div>
         <Button
           type="button"

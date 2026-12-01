@@ -79,6 +79,13 @@ export function buildCalendarViews(input: {
         ]
       : []),
     {
+      id: "themes",
+      href: `/themes${entityQuery}`,
+      match: "/themes",
+      label: "Themes",
+      description: "What the creative director drafts, and how often",
+    },
+    {
       id: "campaigns",
       href: `/campaigns${entityQuery}`,
       match: "/campaigns",
@@ -100,6 +107,7 @@ const TEMPLATE_SCREENS = [
   "/templates/wls-wants",
   "/templates/wls-edit",
   "/templates/wls-three-ways",
+  "/templates/wls-this-or-that",
   "/templates/wls-staff-outfit",
   "/templates/wls-announcement",
   "/templates/wls-opening-hours",

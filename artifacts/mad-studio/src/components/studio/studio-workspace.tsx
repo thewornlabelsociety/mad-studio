@@ -39,6 +39,7 @@ import {
   buildPlannerStudioSpark,
   readStudioPlannerHandoff,
 } from "@/lib/planner/studio-handoff"
+import { overlaysForTray, takeDirectorHandoff } from "@/lib/director/studio-handoff"
 import {
   WORKBENCH_STEP_CANVAS,
   WORKBENCH_STEP_CHANNELS,
@@ -1586,11 +1587,27 @@ export function StudioWorkspace({
         setActiveMediaId(tray[0].id)
         setSlideFacts(facts)
         setSimPlatform(format === "story" ? "ig_story" : "ig_feed")
+        // An approved morning draft brings its slide words, caption and tags.
+        const director = takeDirectorHandoff(activeEntity.id, searchParams.get("draft"))
+        if (director) {
+          const words = overlaysForTray(tray, director.slides)
+          const overlays: Record<string, CanvasTextOverlayState> = {}
+          for (const asset of tray) {
+            const w = words.get(asset.id)
+            if (w) overlays[asset.id] = { ...lastOverlayStyle, enabled: true, headline: w.headline, subhead: w.subhead }
+          }
+          setSlideOverlays(overlays)
+          if (director.caption.trim()) setRawSpark(director.caption.slice(0, RAW_SPARK_MAX))
+          if (director.hook.trim()) setWorkbenchHeadline(director.hook.slice(0, 200))
+          if (director.hashtags.length > 0) setOptimizationTags(director.hashtags.slice(0, OPTIMIZATION_TAG_MAX))
+          toast.success("Today's draft is loaded. Check the slides, then schedule it.")
+        }
         // Tidy the address without a router navigation (that would remount
         // Studio and empty the tray we just filled).
         const params = new URLSearchParams(window.location.search)
         params.delete("items")
         params.delete("format")
+        params.delete("draft")
         window.history.replaceState(
           window.history.state,
           "",

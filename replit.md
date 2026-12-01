@@ -47,3 +47,11 @@ MAD STUDIO is a multi-brand marketing workspace for inventory, content generatio
 - Secrets: make `CRON_SECRET` available to the scheduled deployment with the same value as the main app.
 
 Each run records a `pull-arrivals` row in `cron_heartbeats` and a `pulled_new_arrivals` activity log entry with no user.
+
+### Morning drafts (creative director)
+
+`GET /api/cron/director` drafts the day's posts for every brand that has opened Calendar > Themes. Run it straight after pull-arrivals so new stock is in the briefing, with the same `CRON_SECRET`. A brand that already has today's drafts is skipped. To run both, and the metrics sync, each morning, use this run command in the Scheduled Deployment:
+
+`curl -fsS --max-time 600 -H "Authorization: Bearer $CRON_SECRET" https://<published app domain>/api/cron/pull-arrivals; curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" https://<published app domain>/api/cron/director; curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" https://<published app domain>/api/cron/sync-metrics`
+
+Drafts use the brand AI cascade (`AI_PRIMARY_MODEL`, then `AI_FALLBACK_MODELS`) and are metered as `creative_director`. The tables come from `supabase/migrations/20261201_creative_director.sql`, which must be applied to the external project by hand.
