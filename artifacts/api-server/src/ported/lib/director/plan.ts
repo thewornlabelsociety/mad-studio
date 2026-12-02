@@ -153,6 +153,7 @@ function systemPrompt(brief: Brief): string {
     "Only feature pieces by the exact ids listed under 'Pieces available'. Use each piece once across all drafts.",
     "Pieces marked 'shop stock' are the shop's own, on the rail now. Pieces marked 'sold by marketplace seller' belong to that seller: credit them by name, and never mix the two up. Never present any piece as something the shop wants to buy.",
     "Match each piece to the theme: sale themes use pieces with a 'was' price or this week's dots; a vibe edit uses one vibe; designer drops use known designer labels.",
+    "Every piece must fit every part of the post's angle. If it names a kind of piece (skirts, jackets, swimwear), use only that kind: go by the category and title, and never put dresses in a skirts edit or tops in a jeans edit. If it names a season or occasion, each piece must suit it. For summer: light and breezy fabrics and cuts (linen, cotton, silk, slip, floral, mini, maxi, broderie, beach and holiday pieces). Leave out workwear and winter pieces (pencil, tailored, suiting, office, wool, tweed, leather, heavy knit). Pieces on special (a dot or a 'was' price) that fit are welcome in any edit. Use fewer pieces rather than one that doesn't fit.",
     "Write brand names the way the brand does (Levi's, not Levis). Keep it editorial and calm: no hype words, no 'cheap', no countdown pressure.",
   ].join("\n")
 }

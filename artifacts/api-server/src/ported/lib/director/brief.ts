@@ -14,6 +14,12 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** A photo or piece isn't reused within this many days. */
 export const REUSE_WINDOW_DAYS = 60
 const MAX_CANDIDATES = 40
+/** Older pieces added per category after the newest ones, so every kind of piece is on offer. */
+const MAX_PER_CATEGORY_EXTRA = 8
+
+function categoryOf(r: { metrics: unknown }): string {
+  return str(obj(r.metrics).listing_category).toLowerCase() || "other"
+}
 
 export type BriefPiece = {
   id: string
@@ -176,6 +182,7 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
     id: string; title: string; brand: string | null; price: number | string | null; images: string[] | null
     metrics: unknown; copy_draft: unknown; website_item_id: string | null; status: string; created_at: string; published_at: string | null
   }>
+  const extraByCategory = new Map<string, number>()
   const pieces: BriefPiece[] = rows
     .filter((r) => {
       const m = obj(r.metrics)
@@ -188,7 +195,16 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
       return availability !== "unavailable" && availability !== "sold"
     })
     .sort(newestFirst)
-    .slice(0, MAX_CANDIDATES)
+    // The newest pieces, plus older ones from every category: an edit like "summer
+    // skirts" needs the skirts on the rail, which are rarely all among the newest.
+    .filter((r, i) => {
+      if (i < MAX_CANDIDATES) return true
+      const c = categoryOf(r)
+      const n = extraByCategory.get(c) ?? 0
+      if (n >= MAX_PER_CATEGORY_EXTRA) return false
+      extraByCategory.set(c, n + 1)
+      return true
+    })
     .map((r) => {
       const m = obj(r.metrics)
       const added = Date.parse(r.created_at)
