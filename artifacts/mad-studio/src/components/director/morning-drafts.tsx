@@ -249,7 +249,16 @@ function DraftCard({
     }
   }
 
-  const thumbs = draft.item_ids.map((id) => pieces[id]).filter((p) => p?.image).slice(0, 5)
+  const thumbs = draft.item_ids
+    .map((id) => ({ id, piece: pieces[id] }))
+    .filter((t) => t.piece?.image)
+    .slice(0, 8)
+  const swap = (id: string, title: string) =>
+    run(`swap:${id}`, () =>
+      directorApi.revise(draft.id, {
+        instruction: `Swap out "${title.slice(0, 120)}" for a different piece that fits this post better. Keep the other pieces and the words that still work.`,
+      })
+    )
   const goal = draft.theme?.goal
 
   return (
@@ -276,9 +285,21 @@ function DraftCard({
       </div>
 
       {thumbs.length > 0 ? (
-        <div className="flex gap-1">
-          {thumbs.map((p, n) => (
-            <img key={n} src={p!.image!} alt={p!.title} loading="lazy" className="size-12 border border-neutral-300 object-cover" />
+        <div className="flex flex-wrap gap-1">
+          {thumbs.map(({ id, piece }) => (
+            <div key={id} className="flex flex-col items-center gap-0.5">
+              <img src={piece!.image!} alt={piece!.title} title={piece!.title} loading="lazy" className="size-12 border border-neutral-300 object-cover" />
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void swap(id, piece!.title)}
+                aria-label={`Swap ${piece!.title}`}
+                title="Swap this piece for a better fit"
+                className="inline-flex items-center gap-0.5 text-[0.6rem] text-neutral-500 hover:text-mad-black disabled:opacity-50"
+              >
+                {busy === `swap:${id}` ? <Loader2 className="size-2.5 animate-spin" /> : <RefreshCw className="size-2.5" />} Swap
+              </button>
+            </div>
           ))}
         </div>
       ) : null}
