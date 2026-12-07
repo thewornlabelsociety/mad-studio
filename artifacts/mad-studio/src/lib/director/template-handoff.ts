@@ -71,7 +71,12 @@ export function wlsTemplateHref(entityId: string, draft: DirectorDraft): string 
     return `/templates/wls-this-or-that?eid=${eid}`
   }
 
-  if (slug && slug !== "wls-edit" && slug !== "wls-announcement") {
+  // An Inspo idea is a mood and its pieces. The Inspo template needs your own
+  // inspiration photo first, so an idea with pieces opens as the Edit: the
+  // mood as the title card, then a card per piece, ready to post.
+  const moodWithPieces = slug === "wls-inspo" && draft.item_ids.length > 0
+
+  if (slug && slug !== "wls-edit" && slug !== "wls-announcement" && !moodWithPieces) {
     // These build themselves from this week's dots, rack or wants.
     return `/templates/${slug}?eid=${eid}`
   }
