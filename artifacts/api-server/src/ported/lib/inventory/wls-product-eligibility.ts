@@ -78,6 +78,8 @@ export type WlsProductSelection = {
   destinationUrl: string | null
   availability: ListingAvailability
   lastSyncedAt: string | null
+  /** When this piece first came into Studio (its arrival), for newest-first order. */
+  firstSeenAt: string | null
   usage: {
     marketingStatus: MarketingEntityStatus
     lifecycle: WlsMarketingLifecycle
@@ -339,6 +341,7 @@ export function evaluateWlsProductEligibility(
     destinationUrl,
     availability,
     lastSyncedAt: item.listing_synced_at,
+    firstSeenAt: item.created_at ?? null,
     usage: {
       marketingStatus: item.status,
       lifecycle,
@@ -519,8 +522,8 @@ export async function selectWlsProductsForTemplates(input: {
   catalog.sort((a, b) => {
     if (a.feedSelectable !== b.feedSelectable) return a.feedSelectable ? -1 : 1
     return compareNewestArrival(
-      { website_item_id: a.websiteItemId, created_at: a.lastSyncedAt },
-      { website_item_id: b.websiteItemId, created_at: b.lastSyncedAt }
+      { website_item_id: a.websiteItemId, created_at: a.firstSeenAt },
+      { website_item_id: b.websiteItemId, created_at: b.firstSeenAt }
     )
   })
 
