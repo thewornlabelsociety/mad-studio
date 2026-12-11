@@ -77,6 +77,8 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 overrides:
+  # Background removal (Mad Studio cutouts) runs on the same prebuilt sharp as the rest of the app.
+  "@imgly/background-removal-node>sharp": "^0.34.5"
   # replit uses linux-x64 only, we can exclude all other platforms
   "esbuild>@esbuild/darwin-arm64": "-"
   "esbuild>@esbuild/darwin-x64": "-"

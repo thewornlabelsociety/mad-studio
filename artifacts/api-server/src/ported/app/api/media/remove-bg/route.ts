@@ -49,6 +49,42 @@ async function isAlreadyCutout(input: Buffer): Promise<boolean> {
   return clear / (info.width * info.height) >= 0.08
 }
 
+/** Longest side of a finished cutout: plenty for a 1080px Story, without 20 MB files. */
+const CUTOUT_MAX_SIDE = 2000
+
+/**
+ * The photo the right way up (phone photos are often stored sideways with an
+ * orientation tag that image tools ignore), and no bigger than needed.
+ */
+async function uprightPhoto(input: Buffer): Promise<Buffer> {
+  const sharp = await loadSharp()
+  return sharp(input)
+    .rotate()
+    .resize({ width: CUTOUT_MAX_SIDE, height: CUTOUT_MAX_SIDE, fit: "inside", withoutEnlargement: true })
+    .png()
+    .toBuffer()
+}
+
+/** A cutout, right way up and no bigger than needed, as PNG. */
+async function finishCutout(input: Buffer): Promise<Buffer> {
+  const sharp = await loadSharp()
+  return sharp(input)
+    .rotate()
+    .resize({ width: CUTOUT_MAX_SIDE, height: CUTOUT_MAX_SIDE, fit: "inside", withoutEnlargement: true })
+    .png()
+    .toBuffer()
+}
+
+/**
+ * The same background removal Worn Label uses for seller covers: a model that
+ * runs on this server, no account or credits needed. Takes a few seconds.
+ */
+async function removeBackgroundLocally(upright: Buffer): Promise<Buffer> {
+  const { removeBackground } = await import("@imgly/background-removal-node")
+  const result = await (removeBackground as (src: Blob) => Promise<Blob>)(new Blob([new Uint8Array(upright)], { type: "image/png" }))
+  return Buffer.from(await result.arrayBuffer())
+}
+
 async function removeNearWhiteBackground(input: Buffer): Promise<Buffer> {
   const sharp = await loadSharp()
   const { data, info } = await sharp(input)
@@ -152,8 +188,10 @@ export async function POST(request: Request) {
       return HttpResponse.json({ transparentUrl: fetchUrl, mode: "already_transparent" })
     }
 
-    let pngBuffer: Buffer
-    let mode: "cloudinary" | "sharp_threshold" = "sharp_threshold"
+    // Right way up first: every way of cutting out below works on the upright photo.
+    const upright = await uprightPhoto(source.bytes)
+    let pngBuffer: Buffer | null = null
+    let mode: "cloudinary" | "local_model" | "sharp_threshold" = "sharp_threshold"
 
     if (cloudName && cloudKey && cloudSecret) {
       try {
@@ -165,17 +203,21 @@ export async function POST(request: Request) {
         if (!deliveryRes.ok) {
           throw new Error(`Cloudinary ${deliveryRes.status}`)
         }
-        pngBuffer = Buffer.from(await deliveryRes.arrayBuffer())
+        pngBuffer = await finishCutout(Buffer.from(await deliveryRes.arrayBuffer()))
         mode = "cloudinary"
       } catch (error) {
-        console.warn(
-          "[remove-bg] Cloudinary failed, falling back to sharp:",
-          error
-        )
-        pngBuffer = await removeNearWhiteBackground(source.bytes)
+        console.warn("[remove-bg] Cloudinary failed, trying the local model:", error)
       }
-    } else {
-      pngBuffer = await removeNearWhiteBackground(source.bytes)
+    }
+    if (!pngBuffer) {
+      try {
+        pngBuffer = await finishCutout(await removeBackgroundLocally(upright))
+        mode = "local_model"
+      } catch (error) {
+        // Last resort: only clears a plain white backdrop.
+        console.warn("[remove-bg] local model failed, falling back to the white-backdrop cut:", error)
+        pngBuffer = await removeNearWhiteBackground(upright)
+      }
     }
 
     const path = `cutouts/${entityId}/${itemId ?? "item"}/${Date.now()}-cutout.png`
