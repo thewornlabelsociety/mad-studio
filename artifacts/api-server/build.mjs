@@ -30,6 +30,9 @@ async function buildAll() {
     external: [
       "*.node",
       "sharp",
+      // Ships its model files beside its code, and loads onnxruntime natively.
+      "@imgly/background-removal-node",
+      "onnxruntime-node",
       "better-sqlite3",
       "sqlite3",
       "canvas",
