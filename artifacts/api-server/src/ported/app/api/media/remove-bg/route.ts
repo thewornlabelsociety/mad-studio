@@ -3,7 +3,7 @@ import { z } from "zod"
 
 import { createClient } from "@/lib/supabase/server"
 import { resolveRemoveBgSourceUrl } from "@/lib/media/resolve-remove-bg-source"
-import { fetchPublicImage } from "@/lib/media/safe-image-fetch"
+import { fetchPublicImage, LARGE_IMAGE_MAX_BYTES } from "@/lib/media/safe-image-fetch"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -147,7 +147,7 @@ export async function POST(request: Request) {
 
     // Already cut out (e.g. Photoroom PNGs on the shop): use it as it is,
     // with no Cloudinary credit spent and no white parts of the garment lost.
-    const source = await fetchPublicImage(fetchUrl)
+    const source = await fetchPublicImage(fetchUrl, {}, { maxBytes: LARGE_IMAGE_MAX_BYTES })
     if (await isAlreadyCutout(source.bytes)) {
       return HttpResponse.json({ transparentUrl: fetchUrl, mode: "already_transparent" })
     }
