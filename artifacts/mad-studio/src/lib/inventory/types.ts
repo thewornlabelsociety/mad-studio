@@ -135,6 +135,8 @@ export type MarketingEntity = {
   listing_discounted_at?: string | null
   /** Shop-floor dot colour ("Yellow"), from the last sync. */
   listing_dot_colour?: string | null
+  /** A marketplace seller's piece (not the shop's own stock): their public name. Sold online only. */
+  listing_seller_name?: string | null
   aesthetic_slugs: string[]
   scheduled_at: string | null
   channels: string[]
@@ -405,6 +407,7 @@ export function mapMarketingEntityRow(row: {
     listing_was_price: listingMarkdown.wasPrice,
     listing_discounted_at: listingMarkdown.discountedAt,
     listing_dot_colour: readListingDotColourFromMetrics(row.metrics),
+    listing_seller_name: readListingSellerName(row.metrics),
     aesthetic_slugs: listingVibe.aesthetic_slugs,
     scheduled_at: row.scheduled_at,
     channels: Array.isArray(row.channels) ? row.channels : [],
@@ -415,4 +418,11 @@ export function mapMarketingEntityRow(row: {
     created_at: row.created_at,
     updated_at: row.updated_at,
   }
+}
+
+/** The marketplace seller's name, when the piece is a seller's (set by the Worn Label pull). */
+export function readListingSellerName(metrics: unknown): string | null {
+  if (!metrics || typeof metrics !== "object") return null
+  const name = (metrics as Record<string, unknown>).listing_seller_name
+  return typeof name === "string" && name.trim() ? name.trim() : null
 }

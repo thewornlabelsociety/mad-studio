@@ -26,7 +26,7 @@ import {
   pickSale,
   setPostTime,
 } from "@/lib/templates/daily-story-set"
-import { pieceType, TODAY_STORY_CORNER, useStoryCardStyle, withoutPrices } from "@/lib/templates/story-card-style"
+import { pieceType, SELLER_STORY_CORNER, TODAY_STORY_CORNER, useStoryCardStyle, withoutPrices } from "@/lib/templates/story-card-style"
 import {
   bakeStoryPng,
   copyStoryLink,
@@ -213,7 +213,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
   const hoursBackground = kitBackground("charcoal")
   const dotBackground = kitBackground(dotBackgroundId ?? "charcoal")
 
-  const pieceFrame = (story: KitStory, tag: string, onSale: boolean): Frame => ({
+  const pieceFrame = (story: KitStory, tag: string, onSale: boolean, corner = TODAY_STORY_CORNER): Frame => ({
     id: story.row.marketingEntityId,
     label: story.designer ?? "Piece",
     render: (ref) => (
@@ -229,7 +229,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         categoryLabel={pieceType(story.row.title, story.row.brand)}
         percentOff={onSale && story.row.wasPrice != null ? percentOffOf(story.row.wasPrice, Number(story.row.price)) : null}
         cardStyle={cardStyle}
-        cornerLabel={TODAY_STORY_CORNER}
+        cornerLabel={story.row.sellerName ? SELLER_STORY_CORNER : corner}
         showLinkGuide={false}
       />
     ),
@@ -307,7 +307,9 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
           },
         ]
       : []),
-    ...arrivals.map((story) => ({ ...pieceFrame(story, "New in", false), section: "New arrivals" })),
+    // The shop's own new stock, then marketplace sellers' pieces (online only) in a line of their own.
+    ...arrivals.filter((story) => !story.row.sellerName).map((story) => ({ ...pieceFrame(story, "New in", false), section: "New arrivals" })),
+    ...arrivals.filter((story) => story.row.sellerName).map((story) => ({ ...pieceFrame(story, "New in", false, SELLER_STORY_CORNER), section: "From our sellers · online only" })),
     ...dotSources.map((source) => ({
       id: source.id,
       section: "Dot specials",

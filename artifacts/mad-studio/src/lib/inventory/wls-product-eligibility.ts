@@ -80,6 +80,8 @@ export type WlsProductSelection = {
   lastSyncedAt: string | null
   /** When this piece first came into Studio (its arrival), for newest-first order. */
   firstSeenAt: string | null
+  /** A marketplace seller's piece: sold online only, not in the store. Null for the shop's own stock. */
+  sellerName: string | null
   usage: {
     marketingStatus: MarketingEntityStatus
     lifecycle: WlsMarketingLifecycle
@@ -342,6 +344,7 @@ export function evaluateWlsProductEligibility(
     availability,
     lastSyncedAt: item.listing_synced_at,
     firstSeenAt: item.created_at ?? null,
+    sellerName: item.listing_seller_name ?? null,
     usage: {
       marketingStatus: item.status,
       lifecycle,
