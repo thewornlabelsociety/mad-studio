@@ -6,6 +6,11 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+/**
+ * For callers that only pass the photo through to the browser (story and
+ * studio previews). Shop photos are full-size Photoroom PNGs, often 15-25 MB.
+ */
+export const LARGE_IMAGE_MAX_BYTES = 40 * 1024 * 1024;
 const MAX_REDIRECTS = 4;
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/avif",
@@ -137,7 +142,11 @@ export function normalizePinnedAddress(
   return { address, family };
 }
 
-function requestOnce(url: URL, address: Address | PinnedAddress): Promise<ImageResponse> {
+function requestOnce(
+  url: URL,
+  address: Address | PinnedAddress,
+  maxBytes: number = MAX_IMAGE_BYTES
+): Promise<ImageResponse> {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? httpsRequest : httpRequest;
     const pinnedIp = address.address;
@@ -163,8 +172,8 @@ function requestOnce(url: URL, address: Address | PinnedAddress): Promise<ImageR
         }
 
         const declaredLength = Number(response.headers["content-length"] ?? 0);
-        if (declaredLength > MAX_IMAGE_BYTES) {
-          outgoing.destroy(new Error("Image source exceeds the 15 MB limit."));
+        if (declaredLength > maxBytes) {
+          outgoing.destroy(new Error(`Image source exceeds the ${limitLabel(maxBytes)} limit.`));
           response.resume();
           return;
         }
@@ -174,8 +183,8 @@ function requestOnce(url: URL, address: Address | PinnedAddress): Promise<ImageR
         response.on("data", (chunk: Buffer | string) => {
           const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
           total += buffer.length;
-          if (total > MAX_IMAGE_BYTES) {
-            outgoing.destroy(new Error("Image source exceeds the 15 MB limit."));
+          if (total > maxBytes) {
+            outgoing.destroy(new Error(`Image source exceeds the ${limitLabel(maxBytes)} limit.`));
             response.destroy();
             return;
           }
@@ -195,9 +204,14 @@ function requestOnce(url: URL, address: Address | PinnedAddress): Promise<ImageR
   });
 }
 
+function limitLabel(bytes: number): string {
+  return `${Math.round(bytes / (1024 * 1024))} MB`;
+}
+
 export async function fetchPublicImage(
   initialUrl: string,
-  dependencies: SafeImageDependencies = {}
+  dependencies: SafeImageDependencies = {},
+  options: { maxBytes?: number } = {}
 ): Promise<{ contentType: string; bytes: Buffer }> {
   let target: URL;
   try {
@@ -218,7 +232,9 @@ export async function fetchPublicImage(
       target.hostname.replace(/^\[|\]$/g, ""),
       dependencies.lookup
     );
-    const response = await (dependencies.request ?? requestOnce)(target, address);
+    const response = dependencies.request
+      ? await dependencies.request(target, address)
+      : await requestOnce(target, address, options.maxBytes ?? MAX_IMAGE_BYTES);
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const rawLocation = response.headers.location;
       const location = Array.isArray(rawLocation)

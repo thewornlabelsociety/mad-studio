@@ -2,7 +2,7 @@ import { HttpResponse } from "@server/http-response"
 import { z } from "zod"
 
 import { createClient } from "@/lib/supabase/server"
-import { fetchPublicImage } from "@/lib/media/safe-image-fetch"
+import { fetchPublicImage, LARGE_IMAGE_MAX_BYTES } from "@/lib/media/safe-image-fetch"
 
 export const runtime = "nodejs"
 export const maxDuration = 30
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
 
     let image: Awaited<ReturnType<typeof fetchPublicImage>>
     try {
-      image = await fetchPublicImage(parsed.data.url)
+      image = await fetchPublicImage(parsed.data.url, {}, { maxBytes: LARGE_IMAGE_MAX_BYTES })
     } catch (error) {
       return HttpResponse.json(
         {
