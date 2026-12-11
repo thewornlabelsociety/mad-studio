@@ -341,14 +341,31 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     try {
       const urls: string[] = []
       const pieceIds: string[] = []
+      // One frame that won't render (usually a photo that won't load) is left out,
+      // so it doesn't stop the rest of the set going up.
+      const leftOut: string[] = []
+      let firstProblem = ""
       for (const frame of included) {
         const node = nodes.current[frame.id]
         if (!node) continue
-        const { blob } = await bakeStoryPng(node)
-        urls.push(await uploadRenderedPng(blob, entityId))
-        if (stories.has(frame.id)) pieceIds.push(frame.id)
+        try {
+          const { blob } = await bakeStoryPng(node)
+          urls.push(await uploadRenderedPng(blob, entityId))
+          if (stories.has(frame.id)) pieceIds.push(frame.id)
+        } catch (error) {
+          console.error("[daily stories] frame failed", frame.id, error)
+          leftOut.push(frame.label)
+          firstProblem ||= error instanceof Error ? error.message : "its photo wouldn't load"
+        }
       }
-      if (urls.length === 0) throw new Error("The Stories aren't ready yet.")
+      if (urls.length === 0) {
+        throw new Error(leftOut.length ? `None of the Stories could be made: ${firstProblem}.` : "The Stories aren't ready yet.")
+      }
+      if (leftOut.length > 0) {
+        toast.warning(
+          `${leftOut.length} Stor${leftOut.length === 1 ? "y was" : "ies were"} left out (${firstProblem}): ${leftOut.slice(0, 3).join(", ")}${leftOut.length > 3 ? "…" : ""}. Untick ${leftOut.length === 1 ? "it" : "them"} or try again.`
+        )
+      }
       const start = setPostTime(new Date(), 8)
       const batches = chunkFrames(urls, 10)
       await saveDayDrafts({
@@ -376,7 +393,8 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
       )
       await checkBooked()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't book today's Stories.")
+      console.error("[daily stories] booking failed", error)
+      toast.error(error instanceof Error ? `Couldn't book today's Stories: ${error.message}` : "Couldn't book today's Stories. Check your connection and try again.")
     } finally {
       setBooking(false)
     }
