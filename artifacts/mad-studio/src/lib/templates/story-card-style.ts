@@ -86,6 +86,8 @@ export function useStoryCardStyle(entityId: string) {
 
 /** Top right on Today's Stories, in place of the brand wordmark. */
 export const TODAY_STORY_CORNER = "Instore and online"
+/** Marketplace sellers' pieces are only sold online, never in the store. */
+export const SELLER_STORY_CORNER = "Online only"
 
 /**
  * Today's Stories never show a price or the old price (and so no rule above
