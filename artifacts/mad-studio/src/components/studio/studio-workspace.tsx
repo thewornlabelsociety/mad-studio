@@ -3020,6 +3020,9 @@ export function StudioWorkspace({
         mediaByChannel: mediaByChannel ?? null,
         carouselUrls: carouselUrls ?? null,
         storyUrls: storyUrls ?? null,
+        // A new-arrival Story goes to Facebook as a Story too, every piece.
+        facebookStory:
+          wlsDailyStorySession || wlsSequenceMarketingEntityIds.length > 0,
         slugSeed: liveRedirectSlugSeed,
       })
       setArming(false)
@@ -4122,6 +4125,9 @@ export function StudioWorkspace({
               : textOverlay
           }
           storyPreview={storyPreview}
+          facebookStory={
+            wlsDailyStorySession || wlsSequenceMarketingEntityIds.length > 0
+          }
           useStoryCard={
             !frameComposedUrl &&
             !isFudi &&
