@@ -10,7 +10,8 @@ import {
 } from "@/lib/templates/wls-daily-story"
 import { normalizePayload } from "@/lib/templates/template-engine"
 
-export const WLS_DAILY_STORY_STUDIO_MAX_FRAMES = 5
+/** Keep in step with mad-studio wls-daily-story-studio-seed.ts (Story publisher max). */
+export const WLS_DAILY_STORY_STUDIO_MAX_FRAMES = 10
 
 export type WlsDailyStoryStudioTemplateMeta = {
   templateInstanceId: string

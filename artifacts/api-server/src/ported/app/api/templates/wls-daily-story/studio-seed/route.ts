@@ -11,7 +11,7 @@ export const runtime = "nodejs"
 const bodySchema = z.object({
   entityId: z.string().uuid(),
   templateInstanceId: z.string().uuid().optional(),
-  marketingEntityIds: z.array(z.string().uuid()).min(1).max(5),
+  marketingEntityIds: z.array(z.string().uuid()).min(1).max(10),
   surface: z.enum(["story", "feed"]).optional(),
 })
 

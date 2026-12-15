@@ -72,6 +72,11 @@ export async function armCampaignMultiChannelDispatch(input: {
   carouselUrls?: string[] | null
   /** 2–10 slides posted as consecutive Instagram Story frames (tray order). */
   storyUrls?: string[] | null
+  /**
+   * Post Facebook as a Page Story with every frame (like Today's Story set)
+   * instead of a feed post. Set for a WLS new-arrival Story sequence.
+   */
+  facebookStory?: boolean | null
   destinationUrl?: string | null
   slugSeed?: string | null
 }): Promise<ActionResult<ArmDispatchResult>> {
@@ -94,8 +99,13 @@ export async function armCampaignMultiChannelDispatch(input: {
   }
 
   const mediaUrl = input.mediaUrl
+  const facebookStory = input.facebookStory === true
   const mediaFor = (channel: SchedulerChannel) =>
-    input.mediaByChannel?.[channel]?.trim() || mediaUrl
+    (channel === "facebook" && facebookStory
+      ? input.mediaByChannel?.instagram_story?.trim()
+      : null) ||
+    input.mediaByChannel?.[channel]?.trim() ||
+    mediaUrl
   for (const slot of slots) {
     if (!/^https?:\/\//i.test(mediaFor(slot.channel))) {
       return {
@@ -131,12 +141,15 @@ export async function armCampaignMultiChannelDispatch(input: {
   const carouselFor = (channel: SchedulerChannel) =>
     carouselUrls.length >= 2 &&
     (channel === "instagram_feed" ||
-      channel === "facebook" ||
+      (channel === "facebook" && !facebookStory) ||
       (channel === "tiktok" && tiktokTakesCarousel))
       ? carouselUrls
       : null
   const storyFor = (channel: SchedulerChannel) =>
-    storyUrls.length >= 2 && channel === "instagram_story" ? storyUrls : null
+    storyUrls.length >= 2 &&
+    (channel === "instagram_story" || (channel === "facebook" && facebookStory))
+      ? storyUrls
+      : null
 
   if (slots.some((slot) => slot.channel === "tiktok")) {
     const tiktokMediaError = tikTokMediaGuardError(
@@ -204,6 +217,9 @@ export async function armCampaignMultiChannelDispatch(input: {
           }),
           media_urls: carouselFor(slot.channel),
           story_urls: storyFor(slot.channel),
+          ...(slot.channel === "facebook" && facebookStory
+            ? { placement: "story" }
+            : {}),
         } as Json,
         created_by: auth.user.id,
       }))

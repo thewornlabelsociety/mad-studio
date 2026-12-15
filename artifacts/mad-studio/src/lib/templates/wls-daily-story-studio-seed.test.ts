@@ -195,7 +195,7 @@ test("acceptance 4: replacing one frame does not drop sibling slide overlays", (
 })
 
 test("handoff caps product count", () => {
-  const ids = Array.from({ length: 8 }, (_, i) =>
+  const ids = Array.from({ length: WLS_DAILY_STORY_STUDIO_MAX_FRAMES + 3 }, (_, i) =>
     `00000000-0000-0000-0000-${String(i).padStart(12, "0")}`
   )
   const href = buildWlsDailyStoryStudioHandoffHref({

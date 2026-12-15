@@ -1,0 +1,199 @@
+import type { SupabaseClient } from "@supabase/supabase-js"
+
+import { nzDateKey, nzLocalToUtc } from "@/lib/director/schedule"
+import type { uploadBufferToEntityAssets } from "@/lib/social/ensure-public-media"
+import type { renderHoursStoryPng } from "@/lib/templates/hours-story-image"
+import { isWornLabelFashionEntity } from "@/lib/templates/wls-daily-story"
+import {
+  dateFromKey,
+  parseWebsiteHours,
+  planForDay,
+  todayFromWebsite,
+  type WebsiteContact,
+} from "@/lib/templates/wls-opening-hours"
+
+/**
+ * Today's opening hours go up as a Story every morning at 8am, whether or
+ * not anyone opens the app. The every-minute dispatch run calls this: once a
+ * day it draws the "Open today" Story on the server and books it for
+ * Instagram and Facebook Stories, unless today's hours are already booked
+ * (from the Opening hours page, or inside an approved daily Story set).
+ *
+ * Public holidays are left for the owner: the website gives no holiday hours,
+ * so posting the usual ones could be wrong.
+ */
+
+export const DAILY_HOURS_KIND = "daily_hours_story"
+
+/** How late in the day it still books today's hours (NZ time). */
+const LAST_HOUR = 14
+const POST_HOUR = 8
+
+/** 8am, or five minutes from now (on a five-minute mark) once 8am is near or gone. */
+export function hoursPostTime(key: string, now: Date): Date {
+  const planned = nzLocalToUtc(key, POST_HOUR)
+  if (planned.getTime() > now.getTime() + 5 * 60 * 1000) return planned
+  const next = new Date(now.getTime() + 5 * 60 * 1000)
+  next.setUTCSeconds(0, 0)
+  next.setUTCMinutes(Math.ceil(next.getUTCMinutes() / 5) * 5)
+  return next
+}
+
+type Row = { status: string; kind: string | null; includes_hours: string | null }
+
+/** Whether today's hours are already booked or out, so nothing goes up twice. */
+export function hoursAlreadyCovered(rows: Row[]): boolean {
+  return rows.some((row) => {
+    if (row.kind === DAILY_HOURS_KIND) return true // any status: a cancelled one was the owner's choice
+    if (row.status === "cancelled") return false
+    if (row.kind === "opening_hours_story") return true
+    return Boolean(row.kind?.startsWith("daily_story_set")) && row.includes_hours === "true"
+  })
+}
+
+async function websiteContact(): Promise<WebsiteContact> {
+  const site = (process.env.WLS_WEBSITE_URL?.trim() || "https://www.wornlabelsociety.co.nz").replace(/\/+$/, "")
+  const response = await fetch(`${site}/api/website-config`, { signal: AbortSignal.timeout(10_000) })
+  if (!response.ok) throw new Error(`The website's hours couldn't be read (${response.status}).`)
+  const config = (await response.json().catch(() => null)) as { contact?: Record<string, unknown> } | null
+  const contact: Record<string, string> = {}
+  for (const [field, value] of Object.entries(config?.contact ?? {})) {
+    if (typeof value === "string" && value.trim()) contact[field] = value
+  }
+  return contact as WebsiteContact
+}
+
+export type DailyHoursResult = {
+  entityId: string
+  status: "booked" | "covered" | "skipped" | "error"
+  detail?: string
+  at?: string
+}
+
+type Deps = {
+  contact: () => Promise<WebsiteContact>
+  render: typeof renderHoursStoryPng
+  upload: typeof uploadBufferToEntityAssets
+}
+
+// Loaded when first needed, so the every-minute run doesn't load the drawing code until a morning needs it.
+const DEFAULT_DEPS: Deps = {
+  contact: websiteContact,
+  render: async (input) => (await import("@/lib/templates/hours-story-image")).renderHoursStoryPng(input),
+  upload: async (input) => (await import("@/lib/social/ensure-public-media")).uploadBufferToEntityAssets(input),
+}
+
+export async function ensureDailyHoursStories(
+  admin: SupabaseClient,
+  now = new Date(),
+  deps: Deps = DEFAULT_DEPS
+): Promise<DailyHoursResult[]> {
+  const key = nzDateKey(now)
+  if (now.getTime() >= nzLocalToUtc(key, LAST_HOUR).getTime()) return []
+  const dayStart = nzLocalToUtc(key, 0)
+  const dayEnd = new Date(nzLocalToUtc(key, 23, 59).getTime() + 60 * 1000)
+
+  const { data: entities, error } = await admin.from("entities").select("id, name, industry, brand_identity")
+  if (error) throw new Error(error.message)
+
+  const results: DailyHoursResult[] = []
+  let contact: WebsiteContact | null = null
+  for (const entity of entities ?? []) {
+    if (!isWornLabelFashionEntity({ name: entity.name as string | null, industry: entity.industry as string | null })) continue
+    const identity = (entity.brand_identity ?? {}) as {
+      template_settings?: Record<string, unknown>
+      visual_presets?: { template_fonts?: { display?: unknown } }
+    }
+    if (identity.template_settings?.daily_hours_auto === false) {
+      results.push({ entityId: entity.id, status: "skipped", detail: "switched off" })
+      continue
+    }
+    try {
+      const { data: rows, error: rowsError } = await admin
+        .from("scheduled_posts")
+        .select("status, kind:payload->>draft_kind, includes_hours:payload->draft_data->>includes_hours")
+        .eq("entity_id", entity.id)
+        .gte("scheduled_time", dayStart.toISOString())
+        .lt("scheduled_time", dayEnd.toISOString())
+      if (rowsError) throw new Error(rowsError.message)
+      if (hoursAlreadyCovered((rows ?? []) as Row[])) {
+        results.push({ entityId: entity.id, status: "covered" })
+        continue
+      }
+
+      contact ??= await deps.contact()
+      const week = parseWebsiteHours(contact)
+      const plan = planForDay(week, dateFromKey(key))
+      if (plan.holiday) {
+        results.push({ entityId: entity.id, status: "skipped", detail: `${plan.holiday}: the website has no holiday hours` })
+        continue
+      }
+      if (!plan.hours) {
+        results.push({ entityId: entity.id, status: "skipped", detail: "the website gives no hours for today" })
+        continue
+      }
+
+      const today = todayFromWebsite(week, key)
+      const display = identity.visual_presets?.template_fonts?.display
+      const png = await deps.render({
+        brandName: (entity.name as string) || "Worn Label Society",
+        today,
+        location: week.location,
+        displayFontId: typeof display === "string" ? display : null,
+      })
+      const url = await deps.upload({
+        entityId: entity.id,
+        buffer: png,
+        contentType: "image/png",
+        filenameHint: `hours_${key}`,
+      })
+
+      // Checked again just before booking, in case another run got there first.
+      const { data: again } = await admin
+        .from("scheduled_posts")
+        .select("status, kind:payload->>draft_kind, includes_hours:payload->draft_data->>includes_hours")
+        .eq("entity_id", entity.id)
+        .gte("scheduled_time", dayStart.toISOString())
+        .lt("scheduled_time", dayEnd.toISOString())
+      if (hoursAlreadyCovered((again ?? []) as Row[])) {
+        results.push({ entityId: entity.id, status: "covered" })
+        continue
+      }
+
+      const at = hoursPostTime(key, now)
+      const group = `${DAILY_HOURS_KIND}:${key}`
+      const payload = (story: boolean) => ({
+        title: "Today's hours",
+        caption: "",
+        media_url: url,
+        media_urls: null,
+        story_urls: null,
+        placement: story ? "story" : undefined,
+        draft_kind: DAILY_HOURS_KIND,
+        draft_group: group,
+        draft_data: { auto: true, today },
+      })
+      const base = {
+        entity_id: entity.id,
+        status: "scheduled",
+        mode: "scheduled",
+        timing_source: "manual",
+        scheduled_time: at.toISOString(),
+        created_by: null,
+      }
+      const { error: insertError } = await admin.from("scheduled_posts").insert([
+        { ...base, platform: "instagram_story", payload: payload(false) },
+        { ...base, platform: "facebook", payload: payload(true) },
+      ])
+      if (insertError) throw new Error(insertError.message)
+      results.push({ entityId: entity.id, status: "booked", at: at.toISOString() })
+    } catch (runError) {
+      results.push({
+        entityId: entity.id,
+        status: "error",
+        detail: runError instanceof Error ? runError.message : "Couldn't book today's hours.",
+      })
+    }
+  }
+  return results
+}

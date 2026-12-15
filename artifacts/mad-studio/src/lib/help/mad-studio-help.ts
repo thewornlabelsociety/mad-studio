@@ -137,7 +137,7 @@ export const MAD_STUDIO_HELP_SECTIONS: HelpSection[] = [
       {
         name: "Daily New Arrival Story (WLS)",
         description:
-          "Worn Label Society only: **Daily New Arrival Story** on Today (desktop New drops toolbar + mobile under checklist) calls POST /api/templates/wls-daily-story/ensure then opens Create **Media** with `templateInstanceId` (no `itemId` — full StudioWorkspace, not per-item Library editor). A lime guidance strip under the step rail reminds you to pick up to five arrivals, review frames, and export the Story pack + shop links. Pick products in **Synced products**; same eligibility as Templates → Daily Arrival Story. Brain Team **Build** and New drops **Craft in Studio** (`itemId`) are unchanged.",
+          "Worn Label Society only: **Daily New Arrival Story** on Today (desktop New drops toolbar + mobile under checklist) calls POST /api/templates/wls-daily-story/ensure then opens Create **Media** with `templateInstanceId` (no `itemId` — full StudioWorkspace, not per-item Library editor). A lime guidance strip under the step rail reminds you to pick up to ten arrivals, review frames, and export the Story pack + shop links. Pick products in **Synced products**; same eligibility as Templates → Daily Arrival Story. Brain Team **Build** and New drops **Craft in Studio** (`itemId`) are unchanged.",
       },
       {
         name: "Intake cards",
@@ -385,7 +385,7 @@ export const MAD_STUDIO_HELP_SECTIONS: HelpSection[] = [
       {
         name: "WLS Daily New Arrival Story",
         description:
-          "Worn Label Society only: Templates → Daily Arrival Story (`/templates/wls-daily-story`) or **Start from template** on Create Media. Set up template (POST /api/templates/wls-daily-story/ensure). Pick up to five **selectable** synced products (same policy as Create **Synced products** strip) → handoff via POST /api/templates/studio-handoff (or legacy studio-seed) seeds one editable Instagram Story frame per product on **Media**. Canvas step uses real photos, brand, verified AU size when synced, NZD price when present, and WLS cream/near-black defaults. Legacy single-product bake/download still on the template page. Copy product URL for phone link sticker — Meta Story API cannot add clickable stickers.",
+          "Worn Label Society only: Templates → Daily Arrival Story (`/templates/wls-daily-story`) or **Start from template** on Create Media. Set up template (POST /api/templates/wls-daily-story/ensure). Pick up to ten **selectable** synced products (same policy as Create **Synced products** strip) → handoff via POST /api/templates/studio-handoff (or legacy studio-seed) seeds one editable Instagram Story frame per product on **Media**. Canvas step uses real photos, brand, verified AU size when synced, NZD price when present, and WLS cream/near-black defaults. Legacy single-product bake/download still on the template page. Copy product URL for phone link sticker — Meta Story API cannot add clickable stickers.",
       },
     ],
     sop: {
@@ -402,7 +402,7 @@ export const MAD_STUDIO_HELP_SECTIONS: HelpSection[] = [
         "For frame templates: name it (e.g. Instagram Feed OOTD) → upload Canva background → tweak default labels → Save & activate.",
         "Generate in Studio → lands on Create **Media** with the template applied → add photos to the tray → drag into frames → edit labels on Canvas → Review → Approve → Schedule.",
         "Use Advanced Edit anytime for the full Create wizard.",
-        "WLS: pick **Daily New Arrival Story** on Create Media or Templates → Daily Arrival Story → select up to five synced products → Story frames seed on Media (handoff API) → **Canvas** (per-frame ‹ ›) → **Intent** → Copy → Review → Schedule.",
+        "WLS: pick **Daily New Arrival Story** on Create Media or Templates → Daily Arrival Story → select up to ten synced products → Story frames seed on Media (handoff API) → **Canvas** (per-frame ‹ ›) → **Intent** → Copy → Review → Schedule.",
       ],
       tips: [
         "Never point MAD env at FÜDI. Template APIs write only to MAD Supabase.",

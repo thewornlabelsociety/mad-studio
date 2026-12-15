@@ -1635,7 +1635,7 @@ export function StudioWorkspace({
       .split(",")
       .map((id) => id.trim())
       .filter(Boolean)
-      .slice(0, 5)
+      .slice(0, WLS_DAILY_STORY_STUDIO_MAX_FRAMES)
 
     void fetchStudioTemplateHandoff({
       entityId: activeEntity.id,
@@ -2580,7 +2580,8 @@ export function StudioWorkspace({
 
   function renderFormulaPack() {
     setSystemError(null)
-    const spark = rawSpark.trim()
+    const typed = rawSpark.trim()
+    const spark = typed.length >= 8 ? typed : (storyCaptionFallback() ?? typed)
     if (spark.length < 8) {
       setSystemError("RAW SPARK TOO SHORT. Add a one-line event for slot fill.")
       return
@@ -3019,6 +3020,9 @@ export function StudioWorkspace({
         mediaByChannel: mediaByChannel ?? null,
         carouselUrls: carouselUrls ?? null,
         storyUrls: storyUrls ?? null,
+        // A new-arrival Story goes to Facebook as a Story too, every piece.
+        facebookStory:
+          wlsDailyStorySession || wlsSequenceMarketingEntityIds.length > 0,
         slugSeed: liveRedirectSlugSeed,
       })
       setArming(false)
@@ -3131,9 +3135,21 @@ export function StudioWorkspace({
     setWorkbenchStep((current) => prevWorkbenchStep(current))
   }
 
+  /**
+   * A WLS new-arrival Story publishes pictures only (Stories show no caption),
+   * so it must never be stuck on "write a caption first": when the caption is
+   * short, the Story is built from a plain stand-in line instead.
+   */
+  function storyCaptionFallback(): string | null {
+    const storyMode =
+      wlsDailyStorySession || wlsSequenceMarketingEntityIds.length > 0
+    if (!storyMode) return null
+    return `New arrivals just landed at ${activeEntity.name}.`
+  }
+
   function onStudioNext() {
     if (workbenchStep === WORKBENCH_STEP_COPY) {
-      if (rawSpark.trim().length < 8) {
+      if (rawSpark.trim().length < 8 && !storyCaptionFallback()) {
         toast.message("Write a short caption first (at least 8 characters).")
         return
       }
@@ -3150,6 +3166,12 @@ export function StudioWorkspace({
       return
     }
     if (workbenchStep === WORKBENCH_STEP_CHANNELS) {
+      // A Story gets its schedule straight away (no AI needed); other posts
+      // keep the "Write it with AI" pass.
+      if (!pack && storyCaptionFallback()) {
+        renderFormulaPack()
+        return
+      }
       void activateMultiplexer()
       return
     }
@@ -3699,7 +3721,9 @@ export function StudioWorkspace({
                     : workbenchStep === WORKBENCH_STEP_COPY
                       ? "Channels & time"
                       : workbenchStep === WORKBENCH_STEP_CHANNELS && !showStudio
-                        ? "Write it with AI"
+                        ? storyCaptionFallback()
+                          ? "Set up schedule"
+                          : "Write it with AI"
                         : undefined
             }
             nextDisabled={
@@ -3927,13 +3951,15 @@ export function StudioWorkspace({
                       type="button"
                       onClick={renderFormulaPack}
                       disabled={
-                        pending || rehydrating || rawSpark.trim().length < 8
+                        pending ||
+                        rehydrating ||
+                        (rawSpark.trim().length < 8 && !storyCaptionFallback())
                       }
                       className="border-2 border-mad-black bg-mad-lime px-4 py-3 font-typewriter text-sm font-bold tracking-widest text-mad-black uppercase shadow-keycap-sm transition-all hover:bg-mad-black hover:text-mad-white disabled:opacity-60"
                     >
                       Render formula pack ($0)
                     </button>
-                    {rawSpark.trim().length < 8 ? (
+                    {rawSpark.trim().length < 8 && !storyCaptionFallback() ? (
                       <p className="text-xs text-neutral-600">
                         Needs a caption first.{" "}
                         <button
@@ -4099,6 +4125,9 @@ export function StudioWorkspace({
               : textOverlay
           }
           storyPreview={storyPreview}
+          facebookStory={
+            wlsDailyStorySession || wlsSequenceMarketingEntityIds.length > 0
+          }
           useStoryCard={
             !frameComposedUrl &&
             !isFudi &&

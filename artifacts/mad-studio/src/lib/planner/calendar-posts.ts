@@ -117,9 +117,15 @@ export async function fetchCalendarPosts(input: {
     // on Instagram and Facebook) share a draft_group.
     const group = stringOf(payload.draft_group)
     const key = row.campaign_id ? `${row.campaign_id}:${dayKey(time)}` : group ? `draft:${group}` : row.id
-    const slides = Array.isArray(payload.media_urls)
-      ? payload.media_urls.filter((url): url is string => typeof url === "string")
-      : []
+    // A feed carousel keeps its photos in media_urls; a Story sequence keeps
+    // its frames in story_urls. Either way, every picture shows on the card.
+    const urlList = (value: unknown) =>
+      Array.isArray(value)
+        ? value.filter((url): url is string => typeof url === "string" && url.length > 0)
+        : []
+    const carousel = urlList(payload.media_urls)
+    const storyFrames = urlList(payload.story_urls)
+    const slides = storyFrames.length > carousel.length ? storyFrames : carousel
     const single = stringOf(payload.media_url) || stringOf(row.media_url)
     const slot: CalendarPostSlot = {
       id: row.id,
@@ -136,7 +142,7 @@ export async function fetchCalendarPosts(input: {
       if (STATUS_RANK[slot.status] < STATUS_RANK[existing.status]) {
         existing.status = slot.status
       }
-      // Prefer a feed carousel's slides for the card.
+      // Prefer the row with the most pictures (carousel slides or Story frames).
       if (slides.length > existing.mediaUrls.length) existing.mediaUrls = slides
       if (!existing.caption) existing.caption = stringOf(payload.caption) || stringOf(row.caption)
       continue

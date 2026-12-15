@@ -78,6 +78,8 @@ type Props = {
     url: string
     overlay: CanvasTextOverlayState | null
   }>
+  /** Facebook goes out as a Page Story (every frame), like Instagram Story. */
+  facebookStory?: boolean
   onDropChannel: (channel: SchedulerChannel) => void
   onConfirm: (
     mediaByChannel: MediaByChannel,
@@ -222,6 +224,7 @@ export function ReviewBeforeSchedule({
   visualPresets,
   slugSeed = null,
   carouselSlides = [],
+  facebookStory = false,
   onDropChannel,
   onConfirm,
   confirming,
@@ -231,6 +234,8 @@ export function ReviewBeforeSchedule({
   const [aspects, setAspects] = useState<Record<string, number | null>>({})
   const [slideAspects, setSlideAspects] = useState<Array<number | null>>([])
   const isCarousel = carouselSlides.length >= 2
+  const postsAsStory = (channel: SchedulerChannel) =>
+    channel === "instagram_story" || (facebookStory && channel === "facebook")
   const [error, setError] = useState<string | null>(null)
   const [preparing, setPreparing] = useState(false)
   const preparedKey = useRef<string | null>(null)
@@ -367,7 +372,7 @@ export function ReviewBeforeSchedule({
     () =>
       slots.map((slot) => {
         const mediaUrl = artwork
-          ? slot.channel === "instagram_story"
+          ? postsAsStory(slot.channel)
             ? artwork.storySlides[0] ?? artwork.story
             : slot.channel === "tiktok"
               ? artwork.story
@@ -380,19 +385,20 @@ export function ReviewBeforeSchedule({
         })
         const caption = payload.caption ?? ""
         const aspect =
-          slot.channel === "instagram_story" || slot.channel === "tiktok"
+          postsAsStory(slot.channel) || slot.channel === "tiktok"
             ? (aspects.story ?? null)
             : (aspects.feed ?? null)
         // TikTok photo mode is photos only; with a video in the tray it posts the selected video.
         const takesCarousel =
           isCarousel &&
           CAROUSEL_CHANNELS.includes(slot.channel) &&
+          !postsAsStory(slot.channel) &&
           !(
             slot.channel === "tiktok" &&
             carouselSlides.some((slide) => isTikTokVideoUrl(slide.url))
           )
         const slides =
-          isCarousel && slot.channel === "instagram_story" && artwork
+          isCarousel && postsAsStory(slot.channel) && artwork
             ? artwork.storySlides
             : takesCarousel && artwork
               ? artwork.slides
@@ -408,7 +414,7 @@ export function ReviewBeforeSchedule({
         if (slides) {
           if (slides.length > CAROUSEL_MAX) {
             problems.blocking.push(
-              `${slides.length} photos — ${slot.channel === "instagram_story" ? "Story sequences" : "Carousels"} take at most ${CAROUSEL_MAX}.`
+              `${slides.length} photos — ${postsAsStory(slot.channel) ? "Story sequences" : "Carousels"} take at most ${CAROUSEL_MAX}.`
             )
           }
           if (slot.channel === "instagram_feed") {
@@ -436,7 +442,8 @@ export function ReviewBeforeSchedule({
           ...problems,
         }
       }),
-    [slots, artwork, aspects, slideAspects, isCarousel, carouselSlides, pack, slugSeed]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- postsAsStory only reads facebookStory
+    [slots, artwork, aspects, slideAspects, isCarousel, carouselSlides, pack, slugSeed, facebookStory]
   )
 
   const blockingCount = cards.reduce(
@@ -531,7 +538,7 @@ export function ReviewBeforeSchedule({
                     {card.slides ? (
                       <div className="mb-2">
                         <p className="mb-1 text-[0.75rem] font-semibold tracking-wide text-neutral-500 uppercase">
-                          {card.slot.channel === "instagram_story"
+                          {postsAsStory(card.slot.channel)
                             ? `Story sequence · ${card.slides.length} frames`
                             : `Carousel · ${card.slides.length} photos`}
                         </p>
