@@ -19,6 +19,30 @@ export type TodayDeckCard = TodayQueueView & {
 
 /** null until checked: whether daily_queue has the columns this code uses. */
 let dailyQueueReady: boolean | null = null
+const READY_KEY = "mad.dailyQueueReady"
+
+/**
+ * Whether daily_queue has the columns this code uses. Checked once and
+ * remembered for the browser session, so a database without them isn't sent
+ * failing requests on every page.
+ */
+async function dailyQueueHasColumns(supabase: SupabaseClient, entityId: string): Promise<boolean> {
+  if (dailyQueueReady !== null) return dailyQueueReady
+  try {
+    const saved = typeof sessionStorage === "undefined" ? null : sessionStorage.getItem(READY_KEY)
+    if (saved === "yes" || saved === "no") return (dailyQueueReady = saved === "yes")
+  } catch {
+    // No session storage: check the database instead.
+  }
+  const { error } = await supabase.from("daily_queue").select("marketing_entity_id").eq("entity_id", entityId).limit(1)
+  dailyQueueReady = !error
+  try {
+    if (typeof sessionStorage !== "undefined") sessionStorage.setItem(READY_KEY, dailyQueueReady ? "yes" : "no")
+  } catch {
+    // Remembered for this page only.
+  }
+  return dailyQueueReady
+}
 
 /** Today shows the newest drops to post, not the whole back catalogue. */
 const TODAY_DECK_SIZE = 24
@@ -38,6 +62,7 @@ export async function syncDailyQueueFromIntake(
   supabase: SupabaseClient,
   entityId: string
 ): Promise<void> {
+  if (!(await dailyQueueHasColumns(supabase, entityId))) return
   const { data: intakeRows } = await supabase
     .from("marketing_entities")
     .select("id, status, copy_draft")
@@ -79,15 +104,7 @@ export async function fetchPendingTodayDeck(input: {
 
   // Some databases don't have the daily_queue columns yet. Check once, and
   // use the intake list without retrying failing queries every visit.
-  if (dailyQueueReady === null) {
-    const { error: probeError } = await supabase
-      .from("daily_queue")
-      .select("marketing_entity_id")
-      .eq("entity_id", entityId)
-      .limit(1)
-    dailyQueueReady = !probeError
-  }
-  if (!dailyQueueReady) {
+  if (!(await dailyQueueHasColumns(supabase, entityId))) {
     return fetchIntakeFallbackDeck({
       supabase,
       entityId,

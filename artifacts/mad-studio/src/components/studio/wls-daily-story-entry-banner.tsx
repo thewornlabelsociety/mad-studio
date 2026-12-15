@@ -8,7 +8,7 @@ type Props = {
 }
 
 const GUIDANCE =
-  "Choose up to five arrivals. Review your branded Story frames. Export your Story pack and matching shop links."
+  "Choose up to ten arrivals. Review your branded Story frames. Export your Story pack and matching shop links."
 
 /** Shown for WLS Daily New Arrival Story session only (not other templates). */
 export function WlsDailyStoryEntryBanner({ show }: Props) {

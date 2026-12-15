@@ -1,8 +1,12 @@
 import { timingSafeEqual } from "crypto"
 import { HttpResponse as NextResponse } from "@server/http-response"
 
+import type { SupabaseClient } from "@supabase/supabase-js"
+
 import { recordCronHeartbeat } from "@/lib/cron/record-heartbeat"
 import { dispatchDueScheduledDrops } from "@/lib/inventory/dispatch-due"
+import { ensureDailyHoursStories, type DailyHoursResult } from "@/lib/scheduling/daily-hours-story"
+import { createAdminClient } from "@/lib/supabase/admin"
 import { processScheduledPosts } from "@/lib/scheduling/process-scheduled-posts"
 import { resolveAppOrigin } from "@/lib/social/publish-campaign"
 
@@ -45,6 +49,14 @@ async function runDispatch(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
+    // Today's opening hours Story, booked by itself each morning (before posting, so an 8am one isn't a minute late).
+    let hours: DailyHoursResult[] | { error: string } = []
+    try {
+      hours = await ensureDailyHoursStories(createAdminClient() as unknown as SupabaseClient)
+    } catch (hoursError) {
+      hours = { error: hoursError instanceof Error ? hoursError.message : "Today's hours check failed." }
+    }
+
     const legacy = await dispatchDueScheduledDrops({ limit: 25 })
     const queue = await processScheduledPosts({
       ctx: { origin: resolveAppOrigin(), secret: expected },
@@ -54,6 +66,7 @@ async function runDispatch(request: Request) {
     const detail = {
       legacy,
       scheduled_posts: queue,
+      daily_hours: hours,
     }
 
     await recordCronHeartbeat({

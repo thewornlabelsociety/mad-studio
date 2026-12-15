@@ -55,6 +55,8 @@ type Mode = "manual" | "auto"
 
 /** The kind the set's posts are saved under, one per batch of up to 10 frames. */
 const SET_KIND = "daily_story_set"
+/** Hours Stories booked on their own: every morning by the server, or from the Opening hours page. */
+const HOURS_KINDS = ["daily_hours_story", "opening_hours_story"]
 
 type Frame = { id: string; label: string; render: (ref: (node: HTMLDivElement | null) => void) => ReactNode }
 
@@ -87,7 +89,27 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
   const [contact, setContact] = useState<WebsiteContact | null>(null)
   const [booked, setBooked] = useState<{ status: "scheduled" | "posted"; at: Date } | null | undefined>(undefined)
   const [booking, setBooking] = useState(false)
+  /** Today's hours already went up (or are booked) as a Story of their own, so the set leaves them out. */
+  const [hoursBooked, setHoursBooked] = useState(false)
   const autoTried = useRef(false)
+  // Saving stops if the page is left part way, rather than booking half a set.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  // Closing the tab or reloading while the set saves asks first.
+  useEffect(() => {
+    if (!booking) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [booking])
   const nodes = useRef<Record<string, HTMLDivElement | null>>({})
   const [savingOne, setSavingOne] = useState<string | null>(null)
   const [onPhone] = useState(onTouchDevice)
@@ -198,6 +220,16 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
       .gte("scheduled_time", start.toISOString())
       .lt("scheduled_time", end.toISOString())
       .order("scheduled_time", { ascending: true })
+    const { data: hoursRows } = await createClient()
+      .from("scheduled_posts")
+      .select("id")
+      .eq("entity_id", entityId)
+      .in("payload->>draft_kind", HOURS_KINDS)
+      .neq("status", "cancelled")
+      .gte("scheduled_time", start.toISOString())
+      .lt("scheduled_time", end.toISOString())
+      .limit(1)
+    setHoursBooked((hoursRows ?? []).length > 0)
     const rows = (data ?? []) as Array<{ status: string; scheduled_time: string }>
     if (rows.length === 0) return setBooked(null)
     setBooked({
@@ -289,7 +321,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
   }
 
   const frames: Array<Frame & { section: string; dotSource?: (typeof dotSources)[number]; stale?: boolean }> = [
-    ...(hours
+    ...(hours && !hoursBooked
       ? [
           {
             id: "hours",
@@ -347,19 +379,31 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
       // so it doesn't stop the rest of the set going up.
       const leftOut: string[] = []
       let firstProblem = ""
+      let withHours = false
+      const leftPage = () =>
+        new Error("Nothing was booked, because the Today page was closed before the set finished saving. Open Today and book it again.")
       for (const frame of included) {
+        if (!mounted.current) throw leftPage()
         const node = nodes.current[frame.id]
-        if (!node) continue
+        if (!node) {
+          leftOut.push(frame.label)
+          firstProblem ||= "it wasn't on the page"
+          continue
+        }
         try {
           const { blob } = await bakeStoryPng(node)
+          if (!mounted.current) throw leftPage()
           urls.push(await uploadRenderedPng(blob, entityId))
+          if (frame.id === "hours") withHours = true
           if (stories.has(frame.id)) pieceIds.push(frame.id)
         } catch (error) {
+          if (!mounted.current) throw leftPage()
           console.error("[daily stories] frame failed", frame.id, error)
           leftOut.push(frame.label)
           firstProblem ||= error instanceof Error ? error.message : "its photo wouldn't load"
         }
       }
+      if (!mounted.current) throw leftPage()
       if (urls.length === 0) {
         throw new Error(leftOut.length ? `None of the Stories could be made: ${firstProblem}.` : "The Stories aren't ready yet.")
       }
@@ -380,6 +424,8 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
           title: batches.length > 1 ? `Today's Stories (${index + 1} of ${batches.length})` : "Today's Stories",
           caption: "",
           mediaUrls: batch,
+          // So the server's morning hours Story knows today's hours are already in the set.
+          data: { includes_hours: withHours },
           hour: start.getHours(),
           // A minute apart, so the batches go up in order.
           time: new Date(start.getTime() + index * 60 * 1000),

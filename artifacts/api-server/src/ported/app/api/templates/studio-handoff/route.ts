@@ -10,7 +10,7 @@ export const runtime = "nodejs"
 const bodySchema = z.object({
   entityId: z.string().uuid(),
   templateInstanceId: z.string().uuid(),
-  marketingEntityIds: z.array(z.string().uuid()).max(5).optional(),
+  marketingEntityIds: z.array(z.string().uuid()).max(10).optional(),
 })
 
 /** Resolve template → Create Studio handoff (generic brief or WLS product seed). */

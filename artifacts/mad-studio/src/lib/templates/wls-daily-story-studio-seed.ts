@@ -25,8 +25,11 @@ import {
   WLS_DAILY_STORY_TEMPLATE_NAME,
 } from "@/lib/templates/wls-daily-story"
 
-/** Max products in one Daily Story handoff (Checkpoint 1). */
-export const WLS_DAILY_STORY_STUDIO_MAX_FRAMES = 5
+/**
+ * Max products in one Daily Story handoff. 10 is the most frames the Story
+ * publisher posts in one sequence (meta-publisher, scheduling, saveDayDrafts).
+ */
+export const WLS_DAILY_STORY_STUDIO_MAX_FRAMES = 10
 
 export const WLS_DAILY_STORY_HANDOFF_QUERY_FLAG = "wlsDailyStory"
 

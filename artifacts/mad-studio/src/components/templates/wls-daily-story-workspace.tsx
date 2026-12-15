@@ -1,11 +1,12 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Link } from "wouter"
+import { Link, useLocation } from "wouter"
 import {
   Check,
   Copy,
   Download,
+  CalendarClock,
   Loader2,
   Move,
   Pencil,
@@ -90,6 +91,7 @@ export function WlsDailyStoryWorkspace({
   const [busy, setBusy] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [subjectSelected, setSubjectSelected] = useState(false)
+  const [, navigate] = useLocation()
 
   const isWls = isWornLabelFashionEntity({ name: entityName, industry })
 
@@ -263,6 +265,32 @@ export function WlsDailyStoryWorkspace({
       const message = error instanceof Error ? error.message : "Save failed."
       setFailure(message)
       toast.error(message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /**
+   * Scheduling happens in Create Studio (Review & schedule). Send the ticked
+   * pieces, or this one when none are ticked, there as one Story sequence.
+   */
+  async function onSchedule() {
+    const ids = studioPickIds.length > 0 ? studioPickIds : selectedId ? [selectedId] : []
+    if (ids.length === 0) return
+    setBusy("schedule")
+    try {
+      const ready = template ?? (await fetchTemplate()).state
+      navigate(
+        buildWlsDailyStoryStudioHandoffHref({
+          entityId,
+          templateInstanceId: ready.instance.id,
+          marketingEntityIds: ids,
+          templateVersion: ready.instance.version,
+          formulaHookId: ready.instance.formula_hook_id ?? null,
+        })
+      )
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't open scheduling.")
     } finally {
       setBusy(null)
     }
@@ -627,6 +655,25 @@ export function WlsDailyStoryWorkspace({
             <Button
               type="button"
               className="border-2 border-mad-black bg-mad-black text-mad-white"
+              disabled={(!selectedId && studioPickIds.length === 0) || busy != null}
+              onClick={() => void onSchedule()}
+            >
+              {busy === "schedule" ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <CalendarClock className="mr-2 h-4 w-4" aria-hidden />
+              )}
+              {studioPickIds.length > 1
+                ? `Schedule ${studioPickIds.length} pieces as one Story`
+                : "Schedule this Story"}
+            </Button>
+            <p className="text-[11px] text-mad-black/60">
+              Tick up to {WLS_DAILY_STORY_STUDIO_MAX_FRAMES} pieces in the list to post them together.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="border-2 border-mad-black"
               disabled={!story?.imageUrl || busy != null}
               onClick={() => void onSaveImage()}
             >
@@ -768,13 +815,13 @@ export function WlsDailyStoryWorkspace({
             >
               <Link href={studioHandoffHref}>
                 <Pencil className="mr-2 h-4 w-4" aria-hidden />
-                Edit {studioPickIds.length} in Create Studio
+                Edit and schedule {studioPickIds.length} as one Story
               </Link>
             </Button>
           ) : (
             <p className="text-[10px] text-mad-black/50">
-              Tick up to {WLS_DAILY_STORY_STUDIO_MAX_FRAMES} to edit them as one
-              Story sequence in Create Studio.
+              Tick up to {WLS_DAILY_STORY_STUDIO_MAX_FRAMES} pieces to post them
+              together as one Story.
             </p>
           )}
         </aside>
