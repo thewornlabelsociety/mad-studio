@@ -159,16 +159,19 @@
   text-transform: uppercase;
 }
 
-.mad-keycap {
-  border: 2px solid #000000;
-  background: #ffffff;
-  box-shadow: 3px 3px 0px 0px #000000;
-}
+/* In the components layer so a button's own colour classes (and hover) win. */
+@layer components {
+  .mad-keycap {
+    border: 2px solid #000000;
+    background: #ffffff;
+    box-shadow: 3px 3px 0px 0px #000000;
+  }
 
-.mad-keycap-sm {
-  border: 2px solid #000000;
-  background: #ffffff;
-  box-shadow: 2px 2px 0px 0px #000000;
+  .mad-keycap-sm {
+    border: 2px solid #000000;
+    background: #ffffff;
+    box-shadow: 2px 2px 0px 0px #000000;
+  }
 }
 
 @keyframes mad-canvas-fade {

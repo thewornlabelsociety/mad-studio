@@ -44,6 +44,8 @@ export type BriefPiece = {
     eventDate: string | null
     /** The eatery's Instagram handle, when FÜDI holds it. */
     instagram: string | null
+    /** What the post says on FÜDI, e.g. "Favourite snack at Roost: cheesy cauliflower!". */
+    about: string | null
   }
 }
 
@@ -97,7 +99,7 @@ function newestFirst(a: { website_item_id: string | null; created_at: string }, 
 }
 
 /** FÜDI item details from the intake's copy_draft.metadata. */
-function fudiDetails(r: { brand: string | null; copy_draft: unknown }): NonNullable<BriefPiece["fudi"]> {
+function fudiDetails(r: { brand: string | null; description?: string | null; copy_draft: unknown }): NonNullable<BriefPiece["fudi"]> {
   const m = obj(obj(r.copy_draft).metadata)
   return {
     type: str(m.item_type) || "post",
@@ -106,6 +108,7 @@ function fudiDetails(r: { brand: string | null; copy_draft: unknown }): NonNulla
     endsAt: str(m.expires_at) || null,
     eventDate: str(m.event_date) || null,
     instagram: str(obj(m.eatery_socials).instagram) || null,
+    about: str(r.description).replace(/\s+/g, " ").trim().slice(0, 240) || null,
   }
 }
 
@@ -150,7 +153,7 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
   const [stockRes, usedDraftsRes, usedPostsRes, postsRes, lessonsRes] = await Promise.all([
     supabase
       .from("marketing_entities")
-      .select("id, title, brand, price, images, metrics, copy_draft, website_item_id, status, created_at, published_at")
+      .select("id, title, description, brand, price, images, metrics, copy_draft, website_item_id, status, created_at, published_at")
       .eq("entity_id", entityId)
       .order("created_at", { ascending: false })
       .limit(600),
@@ -188,7 +191,7 @@ export async function buildBrief(supabase: SupabaseClient, entityId: string, now
   for (const row of usedPostsRes.data ?? []) if (row.marketing_entity_id) used.add(row.marketing_entity_id as string)
 
   const rows = (stockRes.data ?? []) as Array<{
-    id: string; title: string; brand: string | null; price: number | string | null; images: string[] | null
+    id: string; title: string; description?: string | null; brand: string | null; price: number | string | null; images: string[] | null
     metrics: unknown; copy_draft: unknown; website_item_id: string | null; status: string; created_at: string; published_at: string | null
   }>
   const extraByCategory = new Map<string, number>()
@@ -320,7 +323,8 @@ export function briefToText(b: Brief): string {
         f.eventDate && `on ${f.eventDate}`, f.endsAt && `ends ${f.endsAt}`,
         p.addedDaysAgo != null && `came in ${p.addedDaysAgo}d ago`,
       ].filter(Boolean).join(", ")
-      return `- [${p.id}] ${p.title}${bits ? ` (${bits})` : ""}`
+      const says = f.about ? ` It says: "${f.about.replace(/"/g, "'")}"` : ""
+      return `- [${p.id}] ${p.title}${bits ? ` (${bits})` : ""}${says}`
     }
     const bits = [
       p.brand, p.category, p.size && `size ${p.size}`, p.vibe && `vibe: ${p.vibe}`,

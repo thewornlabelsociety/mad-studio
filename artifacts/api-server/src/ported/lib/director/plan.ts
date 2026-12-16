@@ -141,6 +141,7 @@ function systemPrompt(brief: Brief): string {
     return [
       ...common,
       "Only feature items by the exact ids listed under 'On FÜDI right now'. Use each item once across all drafts.",
+      "Say what the dish, deal or event actually is, from what the item says on FÜDI, and name its venue in the caption, never only FÜDI.",
       "Name the venue exactly as listed. Give a deal's end and an event's date exactly as listed, in plain words (Friday 5pm, Saturday 12 December). If an item has no date, don't give one.",
       "Most posts speak to diners: what's on, where, and why it's worth leaving home for. The 'For venues' theme speaks to venue owners about listing on FÜDI.",
       "Warm, local and hungry, never salesy: no hype words, no countdown pressure.",

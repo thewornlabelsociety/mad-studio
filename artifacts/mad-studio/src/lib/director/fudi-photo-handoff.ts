@@ -13,6 +13,8 @@ export type FudiPhoto = {
   place?: string | null
   /** The eatery's Instagram handle, when FÜDI holds it. */
   instagram?: string | null
+  /** What the post says on FÜDI. */
+  about?: string | null
 }
 
 export type FudiPhotoDraft = {
@@ -47,6 +49,7 @@ export function fudiPhotoHref(entityId: string, draft: DirectorDraft, pieces: Dr
       image: x.piece.image as string,
       place: x.piece.place ?? null,
       instagram: x.piece.instagram ?? null,
+      about: x.piece.about ?? null,
     }))
   const first = draft.slides.find((s) => s.headline.trim()) ?? draft.slides[0]
   const value: FudiPhotoDraft = {

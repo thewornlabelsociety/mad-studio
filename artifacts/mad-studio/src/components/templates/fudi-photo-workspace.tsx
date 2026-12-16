@@ -6,7 +6,7 @@ import { toast } from "sonner"
 
 import { useSlidesOut } from "@/components/planner/day-draft-target"
 import { Button } from "@/components/ui/button"
-import { cleanHandle, taggedEatery, withEateryTag } from "@/lib/director/fudi-eatery-tag"
+import { captionFromFudi, captionNamesEatery, cleanHandle, eateryKey, eateryPin, taggedEatery, withEateryTag } from "@/lib/director/fudi-eatery-tag"
 import { fudiPhotoKey, type FudiPhoto, type FudiPhotoDraft } from "@/lib/director/fudi-photo-handoff"
 import { proxiedImageUrl, uploadRenderedPng } from "@/lib/studio/final-artwork"
 import { bakeStoryPng, onTouchDevice, shareOrDownloadStory } from "@/lib/templates/use-kit-stories"
@@ -239,25 +239,30 @@ export function FudiPhotoWorkspace({ entityId, logoUrl = null }: { entityId: str
   const placeName = photo?.place?.trim() || null
   const knownHandles = [...new Set(Object.values(eateries))].slice(0, 8)
 
-  // The eatery tags itself: its handle from FÜDI, else the one you used for this place before.
-  const autoHandle = cleanHandle(photo?.instagram ?? "") || (placeName ? eateries[placeName.toLowerCase()] ?? "" : "")
+  // The eatery tags itself: its handle from FÜDI, else the one you used for this place before
+  // (however FÜDI spells the place), else its name until you add the handle.
+  const autoHandle =
+    cleanHandle(photo?.instagram ?? "") ||
+    (placeName ? eateries[eateryKey(placeName)] ?? eateries[placeName.toLowerCase()] ?? "" : "")
   useEffect(() => {
-    if (!autoHandle || tagged) return
-    setCaption((current) => withEateryTag(current, autoHandle))
+    if (!autoHandle && !placeName) return
+    setCaption((current) => withEateryTag(current, autoHandle, placeName ?? ""))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photo?.id, autoHandle])
+  }, [photo?.id, autoHandle, placeName])
 
   /** Tag the eatery in the caption, and remember its handle for next time. */
   function tagEatery(raw: string) {
     const handle = cleanHandle(raw)
-    setCaption((current) => withEateryTag(current, handle))
+    setCaption((current) => withEateryTag(current, handle, handle ? "" : placeName ?? ""))
     setEateryInput("")
     if (!handle) return
-    setEateries((current) => ({ ...current, [(placeName ?? handle).toLowerCase()]: handle }))
+    setEateries((current) => ({ ...current, [placeName ? eateryKey(placeName) : handle.toLowerCase()]: handle }))
   }
   const lines = [...new Set([...suggestions, ...momentLines()].map((x) => x.trim()).filter(Boolean))].slice(0, 8)
 
   function choose(p: FudiPhoto) {
+    // A photo from another place gets a caption in FÜDI's own words for it, not the old one.
+    if (p.place && p.about && !captionNamesEatery(caption, p.place)) setCaption(captionFromFudi(p.about))
     setPhotos((list) => (list.some((x) => x.id === p.id) ? list : [p, ...list].slice(0, 6)))
     setPhotoId(p.id)
     setPicking(false)
@@ -449,7 +454,11 @@ export function FudiPhotoWorkspace({ entityId, logoUrl = null }: { entityId: str
               ))}
             </div>
           ) : null}
-          <p className="text-xs text-mad-black/60">Goes at the end of the caption, so it links to them on the feed post.</p>
+          <p className="text-xs text-mad-black/60">
+            {!tagged && eateryPin(caption)
+              ? `The caption names ${eateryPin(caption)} for now. Add their Instagram to tag them, and it's remembered for next time.`
+              : "Goes at the end of the caption, so it links to them on the feed post."}
+          </p>
         </section>
 
         <section className="grid gap-2">
