@@ -42,7 +42,7 @@ export type DirectorDraft = {
 export type DraftsResponse = {
   date: string
   drafts: DirectorDraft[]
-  pieces: Record<string, { title: string; image: string | null; place?: string | null; instagram?: string | null }>
+  pieces: Record<string, { title: string; image: string | null; place?: string | null; instagram?: string | null; about?: string | null }>
 }
 
 export type ThemeStats = { used: number; reach: number; saves: number; clicks: number; avgReach: number | null }
