@@ -47,6 +47,7 @@ import * as uploadCutout from "../ported/app/api/media/upload-cutout/route";
 import * as uploadLogo from "../ported/app/api/media/upload-logo/route";
 import * as publish from "../ported/app/api/social/publish/route";
 import * as verifySocial from "../ported/app/api/social/verify/route";
+import * as tiktokCreatorInfo from "../ported/app/api/social/tiktok/creator-info/route";
 import * as pullArrivals from "../ported/app/api/sync/pull-new-arrivals/route";
 import * as syncWebsite from "../ported/app/api/sync/website/route";
 import * as fudiFeed from "../ported/app/api/intake/fudi-feed/route";
@@ -225,6 +226,7 @@ router.post("/api/media/upload-cutout", webHandler(method(uploadCutout, "POST"))
 router.post("/api/media/upload-logo", webHandler(method(uploadLogo, "POST")));
 router.post("/api/social/publish", webHandler(method(publish, "POST")));
 router.get("/api/social/verify", webHandler(method(verifySocial, "GET"), false));
+router.get("/api/social/tiktok/creator-info", webHandler(method(tiktokCreatorInfo, "GET"), false));
 router.post("/api/sync/pull-new-arrivals", webHandler(method(pullArrivals, "POST")));
 router.post("/api/sync/website", webHandler(method(syncWebsite, "POST")));
 router.post("/api/intake/fudi-feed", webHandler(method(fudiFeed, "POST")));

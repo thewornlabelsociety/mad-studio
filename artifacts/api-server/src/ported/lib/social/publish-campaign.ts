@@ -1,4 +1,4 @@
-import { siteOrigin } from "@/lib/social/types"
+import { siteOrigin, type TikTokPostSettings } from "@/lib/social/types"
 
 export type ServiceDispatchContext = {
   origin: string
@@ -124,6 +124,8 @@ export async function dispatchOutboundChannel(
     platform: "tiktok" | "email"
     /** 2+ photos → one TikTok photo carousel. */
     carouselUrls?: string[] | null
+    /** TikTok posting-screen choices (privacy, interactions, disclosure). */
+    tiktokSettings?: TikTokPostSettings | null
   }
 ): Promise<CampaignPublishResult> {
   const headline = input.headline?.trim() || null
@@ -144,6 +146,8 @@ export async function dispatchOutboundChannel(
     emailPreview: input.caption.slice(0, 140),
     onScreenText: headline,
     spokenHook: input.caption.slice(0, 500),
+    tiktokSettings:
+      input.platform === "tiktok" ? (input.tiktokSettings ?? null) : undefined,
     keepEntityStatus: true,
   })
 }

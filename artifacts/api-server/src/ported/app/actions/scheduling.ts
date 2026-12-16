@@ -16,6 +16,11 @@ import {
   tikTokMediaGuardError,
 } from "@/lib/social/tiktok-media-guard"
 import { packPayloadFor } from "@/lib/scheduling/pack-payload"
+import { tiktokPostSettingsError } from "@/lib/social/tiktok-publisher"
+import {
+  tiktokPostSettingsSchema,
+  type TikTokPostSettings,
+} from "@/lib/social/types"
 import { createClient } from "@/lib/supabase/server"
 
 type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string }
@@ -79,6 +84,8 @@ export async function armCampaignMultiChannelDispatch(input: {
   facebookStory?: boolean | null
   destinationUrl?: string | null
   slugSeed?: string | null
+  /** TikTok posting-screen choices, saved on the TikTok row as `tiktok_settings`. */
+  tiktokSettings?: TikTokPostSettings | null
 }): Promise<ActionResult<ArmDispatchResult>> {
   const auth = await authorize(input.entityId)
   if (auth.error || !auth.user) {
@@ -151,6 +158,7 @@ export async function armCampaignMultiChannelDispatch(input: {
       ? storyUrls
       : null
 
+  let tiktokSettings: TikTokPostSettings | null = null
   if (slots.some((slot) => slot.channel === "tiktok")) {
     const tiktokMediaError = tikTokMediaGuardError(
       mediaFor("tiktok"),
@@ -158,6 +166,18 @@ export async function armCampaignMultiChannelDispatch(input: {
     )
     if (tiktokMediaError) {
       return { ok: false, error: tiktokMediaError }
+    }
+    if (input.tiktokSettings != null) {
+      const parsedSettings = tiktokPostSettingsSchema.safeParse(input.tiktokSettings)
+      if (!parsedSettings.success) {
+        return {
+          ok: false,
+          error: "Pick who can see the TikTok post before scheduling.",
+        }
+      }
+      const settingsError = tiktokPostSettingsError(parsedSettings.data)
+      if (settingsError) return { ok: false, error: settingsError }
+      tiktokSettings = parsedSettings.data
     }
   }
 
@@ -219,6 +239,9 @@ export async function armCampaignMultiChannelDispatch(input: {
           story_urls: storyFor(slot.channel),
           ...(slot.channel === "facebook" && facebookStory
             ? { placement: "story" }
+            : {}),
+          ...(slot.channel === "tiktok" && tiktokSettings
+            ? { tiktok_settings: tiktokSettings }
             : {}),
         } as Json,
         created_by: auth.user.id,
