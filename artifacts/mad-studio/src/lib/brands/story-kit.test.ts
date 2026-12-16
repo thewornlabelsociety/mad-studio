@@ -3,6 +3,7 @@ import { test } from "node:test"
 
 import {
   contrastRatio,
+  pickSetBackgrounds,
   detectItemTraits,
   pickStoryBackground,
   readableTextOn,
@@ -87,4 +88,31 @@ test("Worn Label without a saved kit gets its five; other brands get one", () =>
   const other = resolveStoryKit({ presets, isWornLabel: false })
   assert.equal(other.length, 1)
   assert.equal(other[0].color, "#111111")
+})
+
+test("a set keeps matched colours without forcing a change each frame", () => {
+  const set = pickSetBackgrounds({
+    kit: WLS_STORY_KIT,
+    pieces: [
+      { id: "pink", traits: ["bright"] },
+      { id: "red", traits: ["bright"] },
+      { id: "mystery", traits: [] },
+      { id: "mine", traits: ["bright"], chosenId: "deep_green" },
+    ],
+  })
+  assert.equal(set.get("pink")?.id, "charcoal")
+  assert.equal(set.get("red")?.id, "charcoal")
+  // Nothing matched: joins the set's most used colour.
+  assert.equal(set.get("mystery")?.id, "charcoal")
+  // Picked by hand always wins.
+  assert.equal(set.get("mine")?.id, "deep_green")
+})
+
+test("a set with nothing matched goes on the darkest background", () => {
+  const set = pickSetBackgrounds({ kit: WLS_STORY_KIT, pieces: [{ id: "a", traits: [] }] })
+  assert.equal(set.get("a")?.id, "charcoal")
+})
+
+test("a pastel pink photo reads as bright, so it goes on a dark ground", () => {
+  assert.deepEqual(detectItemTraits({ text: "Top", colour: { r: 245, g: 190, b: 210 } }), ["bright"])
 })

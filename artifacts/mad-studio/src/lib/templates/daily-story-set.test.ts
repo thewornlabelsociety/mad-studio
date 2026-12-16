@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { chunkFrames, groupByVibe, percentOffOf, pickArrivals, pickSale, setPostTime } from "./daily-story-set.ts"
+import { chunkFrames, groupByVibe, percentOffOf, pickArrivals, pickSale, setPostTime, swapInSet } from "./daily-story-set.ts"
 
 const piece = (id: string, extra: Partial<{ wasPrice: number; price: number; discountedAt: string; storySharedAt: string; storySetAt: string }> = {}) => ({
   id,
@@ -95,4 +95,15 @@ test("the set posts at 8am, or in the next five minutes once 8am has gone", () =
   const late = setPostTime(new Date(2026, 10, 20, 9, 12))
   assert.equal(late.getHours(), 9)
   assert.equal(late.getMinutes(), 20)
+})
+
+test("a piece swapped in by hand takes the place of the one taken out", () => {
+  assert.deepEqual(swapInSet(["a", "b", "c"], { b: "x" }, ["a", "b", "c", "x"]), ["a", "x", "c"])
+})
+
+test("a swap follows on (a for x, then x for y) but skips sold or doubled pieces", () => {
+  assert.deepEqual(swapInSet(["a", "b"], { a: "x", x: "y" }, ["a", "b", "x", "y"]), ["y", "b"])
+  assert.deepEqual(swapInSet(["a", "b"], { a: "gone" }, ["a", "b"]), ["a", "b"])
+  assert.deepEqual(swapInSet(["a", "b"], { a: "b" }, ["a", "b"]), ["a", "b"])
+  assert.deepEqual(swapInSet(["a", "b"], { a: "x", b: "x" }, ["a", "b", "x"]), ["x", "b"])
 })

@@ -88,6 +88,8 @@ export type KitStory = {
   autoBackground: StoryBackground
   /** Traits that picked the automatic background; empty when it rotated. */
   matched: StoryItemTrait[]
+  /** Everything read from the listing and photo colour, for matching a whole set. */
+  traits: StoryItemTrait[]
   vibe: string
   vibeFromShop: boolean
   designer: string
@@ -360,11 +362,8 @@ export function useKitStories(input: {
       const id = row.marketingEntityId
       const rowEdits = edits[id] ?? {}
       const hidden = rowEdits.hidden ?? lastHidden
-      const pick = pickStoryBackground({
-        kit,
-        traits: detectItemTraits({ text: itemText(row), colour: colours[id] ?? null }),
-        previousId,
-      })
+      const traits = detectItemTraits({ text: itemText(row), colour: colours[id] ?? null })
+      const pick = pickStoryBackground({ kit, traits, previousId })
       const background = kit.find((bg) => bg.id === rowEdits.backgroundId) ?? pick.background
       previousId = background.id
 
@@ -383,6 +382,7 @@ export function useKitStories(input: {
         background,
         autoBackground: pick.background,
         matched: pick.matched,
+        traits,
         // Saved edits may hold an old vibe name; show the current one.
         vibe:
           rowEdits.vibe != null

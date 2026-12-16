@@ -50,6 +50,27 @@ export function groupByVibe<T>(items: T[], vibeOf: (item: T) => string | null | 
   return [...groups.values()].flat()
 }
 
+/**
+ * The set after pieces swapped by hand: each piece taken out (key) gives its
+ * place to the one put in (value). A swap whose new piece is no longer in the
+ * pool (sold) or already in the set is skipped, so the original stays.
+ */
+export function swapInSet(base: string[], swaps: Record<string, string>, pool: string[]): string[] {
+  const available = new Set(pool)
+  const out: string[] = []
+  for (const id of base) {
+    let next = id
+    const seen = new Set<string>([id])
+    // Follow a chain of swaps (A for B, then B for C), stopping at a loop.
+    while (swaps[next] && !seen.has(swaps[next]) && available.has(swaps[next])) {
+      next = swaps[next]
+      seen.add(next)
+    }
+    out.push(out.includes(next) || (base.includes(next) && next !== id) ? id : next)
+  }
+  return out
+}
+
 export type SaleOptions = {
   /** ISO start of today: today's own set keeps its pieces. */
   todayStart?: string | null

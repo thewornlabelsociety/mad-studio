@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { AlertTriangle, CalendarCheck, Check, Download, Link2, Loader2, Pencil, RefreshCw, Scissors, Share2, Sparkles, Undo2 } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { AlertTriangle, ArrowLeftRight, CalendarCheck, Check, Download, Link2, Loader2, Pencil, RefreshCw, Scissors, Share2, Sparkles, Undo2, Wand2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -11,7 +11,9 @@ import {
   useDotSpecial,
   useSecondDotSpecial,
 } from "@/components/templates/dot-special"
+import { FabricPicker, listingFabric } from "@/components/templates/card-style-controls"
 import { KitStoryCanvas } from "@/components/templates/kit-story-canvas"
+import { pickSetBackgrounds } from "@/lib/brands/story-kit"
 import { OpeningHoursStory, type TodayHours } from "@/components/templates/opening-hours-slides"
 import { todayFromWebsite } from "@/components/templates/wls-opening-hours-workspace"
 import type { VisualPresets } from "@/lib/entities/dna-schema"
@@ -25,19 +27,22 @@ import {
   pickArrivals,
   pickSale,
   setPostTime,
+  swapInSet,
 } from "@/lib/templates/daily-story-set"
-import { pieceType, SELLER_STORY_CORNER, TODAY_STORY_CORNER, useStoryCardStyle, withoutPrices } from "@/lib/templates/story-card-style"
+import { SELLER_STORY_CORNER, TODAY_STORY_CORNER, useStoryCardStyle, withoutPrices } from "@/lib/templates/story-card-style"
 import {
   bakeStoryPng,
   copyStoryLink,
   markInStorySet,
   onTouchDevice,
   shareOrDownloadStory,
+  storyCardWords,
   useKitStories,
   type KitStory,
 } from "@/lib/templates/use-kit-stories"
 import { nzDateKey, parseWebsiteHours, type WebsiteContact } from "@/lib/templates/wls-opening-hours"
 import { useBrandSetting } from "@/lib/use-brand-setting"
+import { useRememberedState } from "@/lib/use-remembered-state"
 import { cn } from "@/lib/utils"
 import { dotDiscountLine, nzToday } from "@/lib/templates/dot-specials"
 import { mondayOf, shopDotSpecials } from "@/lib/templates/shop-dot-calendar"
@@ -116,7 +121,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
 
   // Cutouts only for the pieces in the set (the list comes first).
   const [cutoutIds, setCutoutIds] = useState<string[]>([])
-  const { kit, eligible, loaded, stories, cutoutFailed, reload } = useKitStories({
+  const { kit, eligible, loaded, stories, cutoutFailed, reload, patch } = useKitStories({
     entityId,
     entityName,
     industry,
@@ -145,7 +150,21 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     return start.toISOString()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todayKey])
-  const arrivalIds = useMemo(() => pickArrivals(pieces, 10, todayStart).map((p) => p.id), [pieces, todayStart])
+  // Pieces swapped in by hand today: the piece taken out maps to the one put in.
+  const [swapsByDay, setSwapsByDay] = useRememberedState<{ day: string; swaps: Record<string, string> }>(
+    `mad.storySetSwaps.${entityId}`,
+    { day: "", swaps: {} }
+  )
+  const swaps = useMemo(() => (swapsByDay.day === todayKey ? swapsByDay.swaps : {}), [swapsByDay, todayKey])
+  // Every new arrival that could go in today's set, newest first.
+  const arrivalPool = useMemo(() => pickArrivals(pieces, Number.MAX_SAFE_INTEGER, todayStart).map((p) => p.id), [pieces, todayStart])
+  const arrivalIds = useMemo(
+    () => swapInSet(arrivalPool.slice(0, 10), swaps, arrivalPool),
+    [arrivalPool, swaps]
+  )
+  // Which Story is open for editing under the strip.
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [swapping, setSwapping] = useState(false)
   // This week's dot specials, from the shop's own dot calendar.
   const shopDots = useMemo(() => shopDotSpecials(nzToday()), [todayKey])
   const weekStart = useMemo(() => {
@@ -179,12 +198,41 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
   }, [arrivalIds, sale])
 
   const storyOf = useCallback((id: string) => stories.get(id) ?? null, [stories])
-  const arrivals = useMemo(
-    () => groupByVibe(arrivalIds.map(storyOf).filter((s): s is KitStory => s != null), (s) => s.vibe),
-    [arrivalIds, storyOf]
+  const setStories = useMemo(
+    () => [...arrivalIds, ...sale.quarter.map((p) => p.id), ...sale.half.map((p) => p.id)]
+      .map(storyOf)
+      .filter((s): s is KitStory => s != null),
+    [arrivalIds, sale, storyOf]
   )
-  const quarter = sale.quarter.map((p) => storyOf(p.id)).filter((s): s is KitStory => s != null)
-  const half = sale.half.map((p) => storyOf(p.id)).filter((s): s is KitStory => s != null)
+  // One colour plan for the whole set: matched colours, no forced change from frame to frame.
+  const setBackgrounds = useMemo(
+    () =>
+      pickSetBackgrounds({
+        kit,
+        pieces: setStories.map((story) => ({
+          id: story.row.marketingEntityId,
+          traits: story.traits,
+          chosenId: story.edits.backgroundId ?? null,
+        })),
+      }),
+    [kit, setStories]
+  )
+  const backgroundOf = useCallback(
+    (story: KitStory) => setBackgrounds.get(story.row.marketingEntityId) ?? story.background,
+    [setBackgrounds]
+  )
+  // Pieces on the same colour sit together, and by vibe within a colour.
+  const arrivals = useMemo(
+    () =>
+      groupByVibe(
+        groupByVibe(arrivalIds.map(storyOf).filter((s): s is KitStory => s != null), (s) => s.vibe),
+        (s) => backgroundOf(s).id
+      ),
+    [arrivalIds, storyOf, backgroundOf]
+  )
+  const byColour = (list: KitStory[]) => groupByVibe(list, (s) => backgroundOf(s).id)
+  const quarter = byColour(sale.quarter.map((p) => storyOf(p.id)).filter((s): s is KitStory => s != null))
+  const half = byColour(sale.half.map((p) => storyOf(p.id)).filter((s): s is KitStory => s != null))
 
   // Today's hours from the website.
   const loadContact = useCallback(async () => {
@@ -251,14 +299,14 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     render: (ref) => (
       <KitStoryCanvas
         ref={ref}
-        background={story.background}
+        // Your own words, fabric and photo placement for this piece carry into the set.
+        {...storyCardWords(story)}
+        background={backgroundOf(story)}
         brandName={entityName}
         tag={tag}
+        priceLabel={null}
+        subject={story.subject}
         imageUrl={story.cutoutUrl || cutoutFailed[story.row.marketingEntityId] ? story.imageUrl : null}
-        vibe={story.vibe}
-        designer={story.designer}
-        sizeLabel={story.sizeLabel}
-        categoryLabel={pieceType(story.row.title, story.row.brand)}
         percentOff={onSale && story.row.wasPrice != null ? percentOffOf(story.row.wasPrice, Number(story.row.price)) : null}
         cardStyle={cardStyle}
         cornerLabel={story.row.sellerName ? SELLER_STORY_CORNER : corner}
@@ -309,6 +357,7 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
 
   /** Edit a dot special; one straight from the shop's calendar is saved first so it can be changed. */
   function editDot(source: { dot: DotSpecial; slot: 0 | 1 | null }) {
+    setEditingId(null)
     if (source.slot != null) {
       setEditingDot((current) => (current === source.slot ? null : source.slot))
       return
@@ -525,6 +574,26 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
     }
   }
 
+  /** Open (or close) the editor for one piece's Story. */
+  function openEditor(id: string) {
+    setSwapping(false)
+    setEditingDot(null)
+    setEditingId((current) => (current === id ? null : id))
+  }
+
+  /** Put another new arrival in this piece's place in today's set. */
+  function swapPiece(outId: string, inId: string) {
+    setSwapsByDay((current) => {
+      const base = current.day === todayKey ? current.swaps : {}
+      const next = { ...base, [outId]: inId }
+      // Swapping a piece back to one it replaced undoes that swap.
+      if (base[inId] === outId) delete next[inId]
+      return { day: todayKey, swaps: next }
+    })
+    setEditingId(inId)
+    setSwapping(false)
+  }
+
   // Auto: once the set is ready and nothing is booked today, book it (once per visit).
   useEffect(() => {
     if (mode !== "auto" || autoTried.current || booked !== null || !ready) return
@@ -646,7 +715,30 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
                 <span className="h-4 truncate font-typewriter text-[10px] uppercase tracking-widest text-mad-black/60">
                   {heading ?? ""}
                 </span>
-                <div className={cn("relative overflow-hidden rounded-sm shadow-md", (out || frame.stale) && "opacity-30")}>
+                <div
+                  className={cn(
+                    "relative overflow-hidden rounded-sm shadow-md",
+                    (out || frame.stale) && "opacity-30",
+                    story && "cursor-pointer",
+                    story && editingId === frame.id && "ring-2 ring-mad-black ring-offset-2"
+                  )}
+                  {...(story
+                    ? {
+                        role: "button",
+                        tabIndex: 0,
+                        "aria-label": `Edit the ${frame.label} Story`,
+                        "aria-pressed": editingId === frame.id,
+                        title: "Tap to change its colour card, fabric or piece",
+                        onClick: () => openEditor(frame.id),
+                        onKeyDown: (event: KeyboardEvent) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault()
+                            openEditor(frame.id)
+                          }
+                        },
+                      }
+                    : {})}
+                >
                   {frame.render((node) => {
                     nodes.current[frame.id] = node
                   })}
@@ -736,6 +828,31 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         </ol>
       )}
 
+      {editingId && stories.get(editingId) ? (
+        <StoryEditor
+          story={stories.get(editingId)!}
+          background={backgroundOf(stories.get(editingId)!)}
+          kit={kit}
+          locked={booked != null}
+          isArrival={arrivalIds.includes(editingId)}
+          swapping={swapping}
+          onToggleSwap={() => setSwapping((current) => !current)}
+          candidates={arrivalPool
+            .filter((id) => !arrivalIds.includes(id))
+            .map((id) => stories.get(id))
+            .filter((s): s is KitStory => s != null)}
+          editHref={`/templates/wls-daily-story?eid=${encodeURIComponent(entityId)}&item=${encodeURIComponent(editingId)}`}
+          onBackground={(backgroundId) => patch(editingId, { backgroundId })}
+          onAllArrivals={(backgroundId) => {
+            for (const story of arrivals) patch(story.row.marketingEntityId, { backgroundId })
+            toast.success("Every new arrival in today's set is on that colour now.")
+          }}
+          onFabric={(fabric) => patch(editingId, { fabric })}
+          onSwap={(inId) => swapPiece(editingId, inId)}
+          onClose={() => setEditingId(null)}
+        />
+      ) : null}
+
       {editingDot != null && booked == null ? (
         <div className="grid gap-3 border-t-2 border-mad-black/10 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -772,5 +889,169 @@ export function DailyStorySet({ entityId, entityName, industry = null, brandIden
         </div>
       ) : null}
     </section>
+  )
+}
+
+/** Edit one Story in today's set: its colour card, its fabric, or swap the piece. */
+function StoryEditor({
+  story,
+  background,
+  kit,
+  locked,
+  isArrival,
+  swapping,
+  onToggleSwap,
+  candidates,
+  editHref,
+  onBackground,
+  onAllArrivals,
+  onFabric,
+  onSwap,
+  onClose,
+}: {
+  story: KitStory
+  background: KitStory["background"]
+  kit: KitStory["background"][]
+  locked: boolean
+  isArrival: boolean
+  swapping: boolean
+  onToggleSwap: () => void
+  candidates: KitStory[]
+  editHref: string
+  onBackground: (backgroundId: string | undefined) => void
+  onAllArrivals: (backgroundId: string) => void
+  onFabric: (fabric: string | null) => void
+  onSwap: (inId: string) => void
+  onClose: () => void
+}) {
+  const name = story.designer || story.row.title
+  return (
+    <div className="grid gap-3 border-t-2 border-mad-black/10 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 truncate font-typewriter text-xs font-bold uppercase tracking-widest">Edit: {name}</p>
+        <div className="flex items-center gap-2">
+          <a
+            href={editHref}
+            className="inline-flex h-8 items-center gap-1.5 border-2 border-mad-black px-3 font-typewriter text-[0.7rem] font-bold uppercase tracking-wider hover:bg-[#F4EFE6]"
+          >
+            <Pencil className="size-3.5" aria-hidden /> Edit words and photo
+          </a>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close the editor"
+            className="inline-flex size-8 items-center justify-center border-2 border-mad-black hover:bg-[#F4EFE6]"
+          >
+            <X className="size-3.5" aria-hidden />
+          </button>
+        </div>
+      </div>
+
+      {locked ? (
+        <p className="text-xs text-mad-black/60">Today&apos;s set is booked. Unbook it to make changes, then approve again.</p>
+      ) : null}
+
+      <div className="grid gap-2">
+        <span className="font-typewriter text-xs uppercase tracking-widest">Colour card</span>
+        <div className="flex flex-wrap items-center gap-2">
+          {kit.map((bg) => {
+            const active = bg.id === background.id
+            return (
+              <button
+                key={bg.id}
+                type="button"
+                disabled={locked}
+                onClick={() => onBackground(bg.id)}
+                title={bg.name}
+                aria-label={`Put this Story on ${bg.name}`}
+                aria-pressed={active}
+                className={cn(
+                  "relative size-10 rounded-full border border-black/15 disabled:opacity-40",
+                  active && "ring-2 ring-mad-black ring-offset-2"
+                )}
+                style={{ background: bg.color }}
+              >
+                {active ? <Check className="absolute inset-0 m-auto size-4" style={{ color: bg.text_color }} aria-hidden /> : null}
+              </button>
+            )
+          })}
+          {story.edits.backgroundId ? (
+            <button
+              type="button"
+              disabled={locked}
+              onClick={() => onBackground(undefined)}
+              title="Let the set match the colour again"
+              aria-label="Match the colour automatically"
+              className="flex size-10 items-center justify-center rounded-full border border-dashed border-mad-black/50 text-mad-black/70 hover:text-mad-black disabled:opacity-40"
+            >
+              <Wand2 className="size-4" aria-hidden />
+            </button>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-mad-black/60">
+          <span>{background.name}</span>
+          {isArrival ? (
+            <button
+              type="button"
+              disabled={locked}
+              onClick={() => onAllArrivals(background.id)}
+              className="underline underline-offset-2 hover:text-mad-black disabled:opacity-40"
+            >
+              Put every new arrival on {background.name}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid gap-1.5">
+        <span className="font-typewriter text-xs uppercase tracking-widest">Fabric</span>
+        <div className={cn("flex items-center gap-2", locked && "pointer-events-none opacity-40")}>
+          <FabricPicker
+            value={story.edits.fabric ?? null}
+            suggestion={listingFabric([story.row.title, story.row.description].filter(Boolean).join(" "))}
+            pieceName={name}
+            onChange={onFabric}
+          />
+          <span className="text-xs text-mad-black/60">Shows on this Story only, e.g. linen or silk.</span>
+        </div>
+      </div>
+
+      {isArrival ? (
+        <div className="grid gap-2">
+          <button
+            type="button"
+            disabled={locked || candidates.length === 0}
+            onClick={onToggleSwap}
+            aria-expanded={swapping}
+            className="inline-flex h-8 w-fit items-center gap-1.5 border-2 border-mad-black px-3 font-typewriter text-[0.7rem] font-bold uppercase tracking-wider hover:bg-[#F4EFE6] disabled:opacity-40"
+          >
+            <ArrowLeftRight className="size-3.5" aria-hidden />
+            {candidates.length === 0 ? "No other new arrivals to swap in" : "Swap for another piece"}
+          </button>
+          {swapping && !locked ? (
+            <ul className="flex gap-2 overflow-x-auto pb-1">
+              {candidates.map((candidate) => (
+                <li key={candidate.row.marketingEntityId} className="w-[84px] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onSwap(candidate.row.marketingEntityId)}
+                    title={`Use ${candidate.designer || candidate.row.title} instead`}
+                    className="grid w-full gap-1 text-left text-[11px] hover:opacity-80"
+                  >
+                    <span className="flex aspect-[9/16] items-center justify-center overflow-hidden rounded-sm border border-black/10 bg-[#F4EFE6]">
+                      {candidate.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={candidate.imageUrl} alt="" className="max-h-full max-w-full object-contain" loading="lazy" />
+                      ) : null}
+                    </span>
+                    <span className="truncate">{candidate.designer || candidate.row.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   )
 }

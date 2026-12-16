@@ -196,6 +196,8 @@ function colourTraits(rgb: Rgb): StoryItemTrait[] {
   if (l > 0.82 && s < 0.25) return h >= 25 && h <= 60 && s > 0.08 ? ["cream"] : ["white"]
   if (l > 0.68 && s < 0.45 && h >= 25 && h <= 60) return ["cream"]
   if (s > 0.5 && l > 0.3 && l < 0.75) return ["bright"]
+  // Pastels outside the beige band (pink, lilac, mint, baby blue) still pop on a dark ground.
+  if (s > 0.35 && l >= 0.75 && (h < 25 || h > 60)) return ["bright"]
   if (h >= 15 && h <= 95 && s < 0.5) return ["earthy"]
   return []
 }
@@ -275,4 +277,41 @@ export function pickStoryBackground(input: {
   const previousIndex = kit.findIndex((row) => row.id === previousId)
   const next = kit[(previousIndex + 1) % kit.length] ?? kit[0]
   return { background: next, matched: [] }
+}
+
+/**
+ * Backgrounds for one Story set, so the set looks put together rather than
+ * rotating colour on every frame. A background picked by hand always wins.
+ * Otherwise each piece gets its best match (no forced change from the frame
+ * before), and a piece that matches nothing joins the set's most used
+ * background, or the darkest one when nothing matched at all.
+ */
+export function pickSetBackgrounds(input: {
+  kit: StoryBackground[]
+  pieces: Array<{ id: string; traits: StoryItemTrait[]; chosenId?: string | null }>
+}): Map<string, StoryBackground> {
+  const { kit, pieces } = input
+  const out = new Map<string, StoryBackground>()
+  if (kit.length === 0) return out
+  const byId = (id: string | null | undefined) => (id ? kit.find((bg) => bg.id === id) ?? null : null)
+
+  const unmatched: string[] = []
+  const used = new Map<string, number>()
+  for (const piece of pieces) {
+    const chosen = byId(piece.chosenId)
+    const pick = chosen ? null : pickStoryBackground({ kit, traits: piece.traits, previousId: null })
+    const background = chosen ?? (pick && pick.matched.length > 0 ? pick.background : null)
+    if (!background) {
+      unmatched.push(piece.id)
+      continue
+    }
+    out.set(piece.id, background)
+    used.set(background.id, (used.get(background.id) ?? 0) + 1)
+  }
+
+  const mostUsed = [...used.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+  const darkest = [...kit].sort((a, b) => luminance(a.color) - luminance(b.color))[0]
+  const fallback = byId(mostUsed) ?? darkest
+  for (const id of unmatched) out.set(id, fallback)
+  return out
 }
