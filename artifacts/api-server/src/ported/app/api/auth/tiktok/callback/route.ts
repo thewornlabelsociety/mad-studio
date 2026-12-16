@@ -126,15 +126,7 @@ export async function GET(request: WebRequest) {
     const displayName = userData?.data?.user?.display_name || "TikTok Account"
     const now = new Date().toISOString()
 
-    // One active TikTok per brand — clear siblings before upsert (same as manual upsert).
-    await supabase
-      .from("social_connections")
-      .update({ is_active: false, updated_at: now })
-      .eq("entity_id", saved.entityId)
-      .eq("platform", "tiktok")
-      .eq("is_active", true)
-
-    const { error: saveError } = await supabase.from("social_connections").upsert(
+    const { data: savedRow, error: saveError } = await supabase.from("social_connections").upsert(
       {
         entity_id: saved.entityId,
         platform: "tiktok",
@@ -151,7 +143,29 @@ export async function GET(request: WebRequest) {
       },
       { onConflict: "entity_id,platform,account_id" }
     )
-    if (saveError) return finish(request, "tiktok_error", saveError.message, saved.entityId)
+      .select("id")
+      .single()
+    if (saveError || !savedRow) {
+      return finish(
+        request,
+        "tiktok_error",
+        saveError?.message ?? "save_failed",
+        saved.entityId
+      )
+    }
+
+    // One active TikTok per brand: once the new login is saved, switch off the
+    // brand's other TikTok rows (done after the save so a failed save keeps the old one).
+    const { error: siblingsError } = await supabase
+      .from("social_connections")
+      .update({ is_active: false, updated_at: now })
+      .eq("entity_id", saved.entityId)
+      .eq("platform", "tiktok")
+      .eq("is_active", true)
+      .neq("id", savedRow.id)
+    if (siblingsError) {
+      console.warn("[tiktok-oauth] couldn't switch off older TikTok rows:", siblingsError.message)
+    }
 
     return finish(request, "tiktok_connected", undefined, saved.entityId)
   } catch (err) {
