@@ -175,7 +175,7 @@ export const WORN_LABEL_FORMULA_BANK: FormulaBank = {
     {
       id: "wls_rack_walk",
       label: "Showroom Rack Walk",
-      cue: "Handheld walk along the rail, pulling the piece out to camera.",
+      cue: "Handheld walk along the racks, pulling the piece out to camera.",
     },
     {
       id: "wls_flat_lay",
