@@ -27,6 +27,28 @@ export function resolveVideoAudioMode(input: {
   return input.videoAudioMode ?? input.tiktokVideoAudioMode ?? "preserve"
 }
 
+/** TikTok's privacy_level values (the creator's allowed set comes from creator_info). */
+export const TIKTOK_PRIVACY_LEVELS = [
+  "PUBLIC_TO_EVERYONE",
+  "MUTUAL_FOLLOW_FRIENDS",
+  "FOLLOWER_OF_CREATOR",
+  "SELF_ONLY",
+] as const
+export type TikTokPrivacyLevel = (typeof TIKTOK_PRIVACY_LEVELS)[number]
+
+/** What the creator picked on the posting screen (TikTok Content Sharing Guidelines). */
+export const tiktokPostSettingsSchema = z.object({
+  privacyLevel: z.enum(TIKTOK_PRIVACY_LEVELS),
+  allowComment: z.boolean(),
+  allowDuet: z.boolean(),
+  allowStitch: z.boolean(),
+  /** "Your brand": promoting the creator's own business. */
+  brandOrganic: z.boolean(),
+  /** "Branded content": paid partnership with a third party. */
+  brandedContent: z.boolean(),
+})
+export type TikTokPostSettings = z.infer<typeof tiktokPostSettingsSchema>
+
 export const socialPublishRequestSchema = z.object({
   entityId: z.string().min(1).max(200).optional().nullable(),
   marketingEntityId: z.string().uuid().optional().nullable(),
@@ -57,6 +79,8 @@ export const socialPublishRequestSchema = z.object({
   tiktokVideoAudioMode: videoAudioModeSchema.optional(),
   /** Photo Direct Post only: TikTok auto_add_music (default off). */
   tiktokAutoAddMusic: z.boolean().optional().default(false),
+  /** Posting-screen choices; absent → private (SELF_ONLY), interactions on. */
+  tiktokSettings: tiktokPostSettingsSchema.optional().nullable(),
 })
 
 export type SocialPublishRequest = z.infer<typeof socialPublishRequestSchema>

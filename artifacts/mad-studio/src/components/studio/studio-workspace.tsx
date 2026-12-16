@@ -28,6 +28,7 @@ import { resolveStoryKit } from "@/lib/brands/story-kit"
 import { resolveVisualPresets } from "@/lib/brands/visual-presets"
 import type { SchedulerChannel } from "@/lib/scheduling/brain-timing"
 import { stripMarkdown } from "@/lib/scheduling/pack-payload"
+import type { TikTokPostSettings } from "@/lib/social/tiktok-post-settings"
 import { IntentMatrix } from "@/components/studio/intent-matrix"
 import { PackResultsEditor } from "@/components/studio/pack-results-editor"
 import { CompactChannelRail } from "@/components/studio/compact-channel-rail"
@@ -2965,7 +2966,8 @@ export function StudioWorkspace({
   function onArmPack(
     mediaByChannel?: MediaByChannel,
     carouselUrls?: string[] | null,
-    storyUrls?: string[] | null
+    storyUrls?: string[] | null,
+    tiktokSettings?: TikTokPostSettings | null
   ) {
     const blocker = armBlocker()
     if (blocker || !pack || !apiImageUrl) {
@@ -3020,6 +3022,7 @@ export function StudioWorkspace({
         mediaByChannel: mediaByChannel ?? null,
         carouselUrls: carouselUrls ?? null,
         storyUrls: storyUrls ?? null,
+        tiktokSettings: tiktokSettings ?? null,
         // A new-arrival Story goes to Facebook as a Story too, every piece.
         facebookStory:
           wlsDailyStorySession || wlsSequenceMarketingEntityIds.length > 0,
@@ -4157,8 +4160,8 @@ export function StudioWorkspace({
                   .filter((slide) => /^https?:\/\//i.test(slide.url))
           }
           onDropChannel={dropChannel}
-          onConfirm={(mediaByChannel, carouselUrls, storyUrls) =>
-            onArmPack(mediaByChannel, carouselUrls, storyUrls)
+          onConfirm={(mediaByChannel, carouselUrls, storyUrls, tiktokSettings) =>
+            onArmPack(mediaByChannel, carouselUrls, storyUrls, tiktokSettings)
           }
           confirming={arming || frameBaking}
         />

@@ -1,6 +1,6 @@
-# Every morning: pull new Worn Label stock and what's on FÜDI, draft the day's posts, then update
-# post results. Runs from GitHub because the Replit app can't also host a
-# scheduled job. Needs the repo secret CRON_SECRET (same value as in Replit).
+# Every morning: pull new Worn Label stock and what's on FÜDI, draft the day's posts, update
+# post results, then refresh TikTok logins so they don't run out. Runs from GitHub because the
+# Replit app can't also host a scheduled job. Needs the repo secret CRON_SECRET (same value as in Replit).
 # Nothing here posts anything: drafts wait on Today for approval.
 name: Morning jobs
 
@@ -39,3 +39,7 @@ jobs:
         if: always()
         run: |
           curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/sync-metrics"
+      - name: Keep TikTok logged in
+        if: always()
+        run: |
+          curl -fsS --max-time 120 -H "Authorization: Bearer $CRON_SECRET" "$APP/api/cron/refresh-tiktok-tokens"

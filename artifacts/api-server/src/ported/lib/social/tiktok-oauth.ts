@@ -1,3 +1,5 @@
+import { tiktokPostMode } from "@/lib/social/tiktok-mode"
+
 export const TIKTOK_STATE_COOKIE = "tiktok_oauth_state"
 
 export function tiktokClientKey(): string {
@@ -24,10 +26,13 @@ export function tiktokRedirectUri(): string {
   )
 }
 
+/** Inbox drafts need only video.upload; asking for unused scopes slows TikTok's review. */
 export function tiktokScopes(): string {
   return (
     process.env.TIKTOK_SCOPES?.trim() ||
-    "user.info.basic,video.upload,video.publish"
+    (tiktokPostMode() === "direct"
+      ? "user.info.basic,video.upload,video.publish"
+      : "user.info.basic,video.upload")
   )
 }
 

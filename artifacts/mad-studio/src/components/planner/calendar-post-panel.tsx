@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { Link } from "wouter"
-import { CalendarClock, Check, EyeOff, Loader2, Pencil, Send, Trash2, X } from "lucide-react"
+import { CalendarClock, Check, Copy, EyeOff, Loader2, Pencil, Send, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { DotSpecialDraftEditor } from "@/components/planner/dot-special-draft-editor"
@@ -135,6 +135,18 @@ export function CalendarPostPanel({ entityId, brandName, post, open, onOpenChang
   // A draft made by a post type reopens in its drawer, for the same day.
   // (The dot special edits right here instead.)
   const draftType = isDraft ? postTypeById(post.draftKind) : null
+
+  /** TikTok drafts land in the inbox without a caption, so it's pasted in the app. */
+  const tiktokCaption = (isDraft ? draftCaption : post.caption).trim()
+
+  async function copyTikTokCaption() {
+    try {
+      await navigator.clipboard.writeText(tiktokCaption)
+      toast.success("Caption copied. Paste it into TikTok.")
+    } catch {
+      toast.error("Couldn't copy. Select the caption and copy it yourself.")
+    }
+  }
 
   async function approve() {
     if (!post) return
@@ -404,6 +416,17 @@ export function CalendarPostPanel({ entityId, brandName, post, open, onOpenChang
                 >
                   {STATUS_STYLES[slot.status].label}
                 </span>
+                {slot.platform === "tiktok" && slot.status !== "cancelled" && tiktokCaption ? (
+                  <button
+                    type="button"
+                    onClick={() => void copyTikTokCaption()}
+                    title="Copy the caption to paste into TikTok"
+                    aria-label="Copy the caption to paste into TikTok"
+                    className="-my-1 flex size-8 shrink-0 items-center justify-center border-2 border-transparent hover:border-mad-black"
+                  >
+                    <Copy className="size-4" aria-hidden />
+                  </button>
+                ) : null}
                 {slot.status === "scheduled" || slot.status === "failed" ? (
                   <button
                     type="button"

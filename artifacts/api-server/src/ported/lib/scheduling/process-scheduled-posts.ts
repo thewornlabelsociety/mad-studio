@@ -6,6 +6,11 @@ import {
   type ServiceDispatchContext,
 } from "@/lib/social/publish-campaign"
 import { tikTokMediaGuardError } from "@/lib/social/tiktok-media-guard"
+import { tiktokPostMode } from "@/lib/social/tiktok-mode"
+import {
+  tiktokPostSettingsSchema,
+  type TikTokPostSettings,
+} from "@/lib/social/types"
 import { claimDuePostsForDispatch } from "@/lib/dispatch/claim-posts"
 import { createAdminClient } from "@/lib/supabase/admin"
 
@@ -24,6 +29,8 @@ export type ScheduledPostPayload = {
   placement?: "feed" | "story" | null
   destination_url?: string | null
   slug_seed?: string | null
+  /** TikTok rows: what was picked on the posting screen. Absent → private post. */
+  tiktok_settings?: TikTokPostSettings | null
 }
 
 export type ProcessScheduledPostsResult = {
@@ -128,10 +135,23 @@ async function dispatchRow(
       if (tiktokMediaError) {
         return { ok: false, error: tiktokMediaError }
       }
+      let tiktokSettings: TikTokPostSettings | null = null
+      // Inbox drafts ignore saved posting-screen choices; only Direct Post uses them.
+      if (tiktokPostMode() === "direct" && payload.tiktok_settings != null) {
+        const parsed = tiktokPostSettingsSchema.safeParse(payload.tiktok_settings)
+        if (!parsed.success) {
+          return {
+            ok: false,
+            error: "TikTok post settings are incomplete. Review and schedule it again.",
+          }
+        }
+        tiktokSettings = parsed.data
+      }
       return dispatchOutboundChannel(ctx, {
         ...base,
         platform: "tiktok",
         carouselUrls,
+        tiktokSettings,
       })
     }
     case "email":

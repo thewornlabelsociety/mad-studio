@@ -144,7 +144,7 @@ export function buildStudioNavItems(input: {
       href: `/today${entityQuery}`,
       match: "/today",
       label: "Today",
-      description: "Stories and today's post",
+      description: "Today's draft, what needs you, what's gone out",
       icon: ListChecks,
       section: "main",
     },

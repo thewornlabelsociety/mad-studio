@@ -12,14 +12,17 @@ import type { Json } from "@/lib/database.types"
 import { ensurePublicMediaUrl } from "@/lib/social/ensure-public-media"
 import { publishToMeta } from "@/lib/social/meta-publisher"
 import { ensureTrackableLink } from "@/lib/social/link-tracker"
-import {
-  TIKTOK_SANDBOX_DISPATCH_NOTE,
-  tikTokMediaGuardError,
-} from "@/lib/social/tiktok-media-guard"
+import { tikTokMediaGuardError } from "@/lib/social/tiktok-media-guard"
 import { prepareVideoForSocialPublish } from "@/lib/social/prepare-publish-video"
 import { isTikTokVideoUrl } from "@/lib/social/tiktok-media-guard"
 import { isPublishVideoUrl } from "@/lib/social/video-media"
-import { publishToTikTok, resolveTikTokConnection } from "@/lib/social/tiktok-publisher"
+import {
+  publishToTikTok,
+  resolveTikTokConnection,
+  tiktokPostMode,
+  tiktokPostSettingsError,
+  waitForTikTokPublish,
+} from "@/lib/social/tiktok-publisher"
 import {
   formatMetaDispatchError,
   postOutboundWebhook,
@@ -42,6 +45,13 @@ import { createClient } from "@/lib/supabase/server"
 
 export const runtime = "nodejs"
 export const maxDuration = 180
+
+const TIKTOK_PRIVACY_LABELS: Record<string, string> = {
+  PUBLIC_TO_EVERYONE: "Everyone",
+  MUTUAL_FOLLOW_FRIENDS: "Friends",
+  FOLLOWER_OF_CREATOR: "Followers",
+  SELF_ONLY: "Only me",
+}
 
 type DbClient =
   | Awaited<ReturnType<typeof createClient>>
@@ -423,6 +433,16 @@ export async function POST(request: Request) {
       if (tiktokMediaError) {
         return HttpResponse.json({ error: tiktokMediaError }, { status: 400 })
       }
+      // Inbox drafts ignore the posting-screen choices; the creator sets them in TikTok.
+      const tiktokMode = tiktokPostMode()
+      const tiktokSettings = tiktokMode === "direct" ? (input.tiktokSettings ?? null) : null
+      // Check the posting-screen choices before any slow media prep.
+      if (tiktokSettings) {
+        const settingsError = tiktokPostSettingsError(tiktokSettings)
+        if (settingsError) {
+          return HttpResponse.json({ error: settingsError }, { status: 400 })
+        }
+      }
 
       // Photo carousel: every slide public and JPEG, since TikTok refuses PNG.
       let tiktokPhotoUrls: string[] | null = null
@@ -480,9 +500,47 @@ export async function POST(request: Request) {
           caption,
           autoAddMusic: tiktokAutoAddMusic,
           photoUrls: tiktokPhotoUrls,
+          settings: tiktokSettings,
+          mode: tiktokMode,
         })
         if (!posted.ok) {
           return HttpResponse.json({ error: posted.error }, { status: posted.status })
+        }
+
+        const privacyLevel = posted.mode === "direct" ? posted.privacyLevel : null
+        // TikTok pulls and processes the media after init; wait a little for the outcome.
+        const tiktokStatus = await waitForTikTokPublish({
+          accessToken: tiktokConnection.accessToken,
+          publishId: posted.publishId,
+        })
+        if (tiktokStatus.status === "FAILED") {
+          const failReason = tiktokStatus.failReason ?? "no reason given"
+          await supabase.from("activity_logs").insert({
+            entity_id: entity.id,
+            user_id: user?.id ?? null,
+            action: "social_publish_failed",
+            details: {
+              marketing_entity_id: item?.id ?? null,
+              platform: "tiktok",
+              via: "tiktok_oauth",
+              tiktok_account: tiktokConnection.accountName,
+              publish_id: posted.publishId,
+              tiktok_post_mode: posted.mode,
+              privacy_level: privacyLevel,
+              media_type: posted.mediaType,
+              tiktok_status: "FAILED",
+              tiktok_fail_reason: failReason,
+            },
+          })
+          return HttpResponse.json(
+            {
+              error:
+                posted.mode === "inbox"
+                  ? `TikTok couldn't take the draft (${failReason}).`
+                  : `TikTok couldn't post it (${failReason}).`,
+            },
+            { status: 502 }
+          )
         }
 
         if (item) {
@@ -509,10 +567,15 @@ export async function POST(request: Request) {
             via: "tiktok_oauth",
             tiktok_account: tiktokConnection.accountName,
             publish_id: posted.publishId,
-            privacy_level: posted.privacyLevel,
+            tiktok_post_mode: posted.mode,
+            privacy_level: privacyLevel,
             media_type: posted.mediaType,
+            tiktok_status: tiktokStatus.status,
+            tiktok_status_settled: tiktokStatus.settled,
+            tiktok_status_error: tiktokStatus.lastError,
+            tiktok_settings: tiktokSettings,
             video_audio_mode: videoAudioMode,
-            tiktok_auto_add_music: tiktokAutoAddMusic,
+            tiktok_auto_add_music: posted.mode === "direct" ? tiktokAutoAddMusic : null,
             tiktok_photo_count: tiktokPhotoUrls?.length ?? null,
             tiktok_prep_note: tiktokPrepNote ?? null,
             short_url: shortUrl,
@@ -521,6 +584,29 @@ export async function POST(request: Request) {
         })
 
         const prepSuffix = tiktokPrepNote ? ` ${tiktokPrepNote}` : ""
+        const account = tiktokConnection.accountName
+        let message: string
+        if (posted.mode === "inbox") {
+          const draftNote =
+            tiktokStatus.status === "SEND_TO_USER_INBOX"
+              ? `Sent to your TikTok inbox as a draft (${account}).`
+              : `Sending to your TikTok inbox as a draft (${account}). TikTok is still processing it, which can take a few minutes.`
+          // Photo drafts bring the caption; video drafts can't carry one.
+          const finish =
+            posted.mediaType === "PHOTO"
+              ? "add a sound and check the caption"
+              : "add a sound and the caption"
+          message = `${draftNote} Open TikTok, tap the notification, ${finish}, then post.${prepSuffix}`
+        } else {
+          const privacyLabel = TIKTOK_PRIVACY_LABELS[posted.privacyLevel] ?? posted.privacyLevel
+          const statusNote =
+            tiktokStatus.status === "PUBLISH_COMPLETE"
+              ? "Posted to TikTok."
+              : tiktokStatus.status === "SEND_TO_USER_INBOX"
+                ? "Sent to TikTok: finish it from your TikTok inbox."
+                : "Sent to TikTok. It's still processing, which can take a few minutes."
+          message = `${statusNote}${prepSuffix} (${account}, ${privacyLabel})`
+        }
         return HttpResponse.json({
           ok: true,
           entityId: entity.id,
@@ -528,9 +614,9 @@ export async function POST(request: Request) {
           platform: "tiktok",
           status: "dispatched",
           mediaId: posted.publishId,
-          message: posted.publishId
-            ? `${TIKTOK_SANDBOX_DISPATCH_NOTE}${prepSuffix} (${tiktokConnection.accountName}, ${posted.privacyLevel})`
-            : `Sent to TikTok (${tiktokConnection.accountName}, ${posted.privacyLevel})`,
+          tiktokStatus: tiktokStatus.status,
+          tiktokPostMode: posted.mode,
+          message,
           shortUrl,
           slug,
           marketingEntityId: item?.id ?? null,

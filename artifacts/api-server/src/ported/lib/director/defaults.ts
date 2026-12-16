@@ -60,10 +60,10 @@ const WORN_LABEL: ThemeSeed[] = [
   t({ key: "wants", name: "We're searching for", goal: "talk", about: "The shop's wants list, to bring in consignors.", format: "single", template_slug: "wls-wants", every_days: 7, preferred_weekdays: [SAT], preferred_hour: 11 }),
   t({ key: "rate_the_fit", name: "Rate the fit", goal: "talk", about: "A styled look with a slider sticker.", format: "story", every_days: 14, autopilot: "finish" }),
   // Inspire
-  t({ key: "trend_check", name: "Trend check", goal: "inspire", about: "A current trend, then how to get it from the rail for less.", every_days: 14 }),
+  t({ key: "trend_check", name: "Trend check", goal: "inspire", about: "A current trend, then how to get it for less on Worn Label.", every_days: 14 }),
   t({ key: "three_ways", name: "Three ways to wear", goal: "inspire", about: "One hero piece styled for three occasions.", template_slug: "wls-three-ways", every_days: 14 }),
   t({ key: "week_of_outfits", name: "A week of outfits", goal: "inspire", about: "Seven looks from current stock, one per day.", template_slug: "wls-week-outfits", every_days: 14, preferred_weekdays: [SUN] }),
-  t({ key: "occasion", name: "Occasion dressing", goal: "inspire", about: "Wedding guest, races, festival, Christmas party: dressed from the rail.", every_days: 14 }),
+  t({ key: "occasion", name: "Occasion dressing", goal: "inspire", about: "Wedding guest, races, festival, Christmas party: dressed in pre-loved pieces.", every_days: 14 }),
   t({ key: "inspo", name: "Inspo", goal: "inspire", about: "A mood and the pieces that match it.", format: "single", template_slug: "wls-inspo", every_days: 7 }),
 ]
 
