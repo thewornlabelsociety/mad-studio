@@ -44,7 +44,10 @@
   box-shadow: var(--soft-keycap-sm);
   overflow: hidden;
 }
-:root.soft :where(section.border-2, .shadow-keycap, .shadow-keycap-sm, details.border-2):not([data-artwork] *) {
+/* Panels get the warmer card colour. Buttons, links and anything with its own
+   colour keep it: this rule sits outside Tailwind's layers, so it would
+   otherwise paint black or lime buttons off-white and hide their white words. */
+:root.soft :where(:is(section.border-2, .shadow-keycap, .shadow-keycap-sm, details.border-2):not([data-artwork] *):not(button, a, label, input, select, textarea, [role="button"], [role="tab"]):not([class*="bg-"]:not([class*="bg-mad-white"], [class*="bg-white"]))) {
   background-color: var(--soft-card);
 }
 
