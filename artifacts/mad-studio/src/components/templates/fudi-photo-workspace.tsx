@@ -263,9 +263,18 @@ export function FudiPhotoWorkspace({ entityId, logoUrl = null }: { entityId: str
   function choose(p: FudiPhoto) {
     // A photo from another place gets a caption in FÜDI's own words for it, not the old one.
     if (p.place && p.about && !captionNamesEatery(caption, p.place)) setCaption(captionFromFudi(p.about))
-    setPhotos((list) => (list.some((x) => x.id === p.id) ? list : [p, ...list].slice(0, 6)))
+    // A post has one photo: the new one takes the place of the one in use.
+    setPhotos((list) => [p, ...list.filter((x) => x.id !== p.id && x.id !== photo?.id)].slice(0, 6))
     setPhotoId(p.id)
     setPicking(false)
+  }
+
+  /** Take a photo off the list; the next one left takes its place, or pick a new one. */
+  function remove(id: string) {
+    const left = photos.filter((x) => x.id !== id)
+    setPhotos(left)
+    if (id === photo?.id) setPhotoId(left[0]?.id ?? null)
+    if (left.length === 0) setPicking(true)
   }
 
   async function send() {
@@ -351,22 +360,37 @@ export function FudiPhotoWorkspace({ entityId, logoUrl = null }: { entityId: str
           <h2 className="font-typewriter text-xs font-bold tracking-widest uppercase">Photo</h2>
           <div className="flex flex-wrap gap-2">
             {photos.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setPhotoId(p.id)}
-                title={p.title}
-                className={cn("relative size-16 overflow-hidden border-2", p.id === photo?.id ? "border-mad-black" : "border-transparent opacity-70 hover:opacity-100")}
-              >
-                <img src={proxiedImageUrl(p.image, entityId)} alt={p.title} className="size-full object-cover" />
-                {p.id === photo?.id ? <Check className="absolute right-0.5 bottom-0.5 size-3.5 rounded-full bg-mad-lime p-0.5" aria-hidden /> : null}
-              </button>
+              <div key={p.id} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setPhotoId(p.id)}
+                  title={p.id === photo?.id ? `${p.title} (in the post)` : `Use ${p.title} instead`}
+                  className={cn("relative block size-16 overflow-hidden border-2", p.id === photo?.id ? "border-mad-black" : "border-transparent opacity-60 hover:opacity-100")}
+                >
+                  <img src={proxiedImageUrl(p.image, entityId)} alt={p.title} className="size-full object-cover" />
+                  {p.id === photo?.id ? <Check className="absolute right-0.5 bottom-0.5 size-3.5 rounded-full bg-mad-lime p-0.5" aria-hidden /> : null}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => remove(p.id)}
+                  aria-label={`Remove ${p.title}`}
+                  title="Remove this photo"
+                  className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-mad-black bg-mad-white text-mad-black hover:bg-mad-vermillion hover:text-mad-white"
+                >
+                  <X className="size-3" aria-hidden />
+                </button>
+              </div>
             ))}
             <button type="button" onClick={() => setPicking((v) => !v)} className="grid size-16 place-items-center border border-dashed border-mad-black/40 text-[11px] font-semibold hover:border-mad-black">
               <ImagePlus className="size-4" aria-hidden />
-              From FÜDI
+              {photo ? "Swap photo" : "From FÜDI"}
             </button>
           </div>
+          <p className="text-xs text-mad-black/60">
+            {photos.length > 1
+              ? "The post uses the ticked photo only. The others are spares: tap one to use it instead, or remove it."
+              : "One photo per post. Swap it for another from FÜDI, or remove it."}
+          </p>
           {picking ? (
             <div className="grid gap-2 border border-mad-black/20 p-2">
               {!feed ? (
@@ -427,12 +451,18 @@ export function FudiPhotoWorkspace({ entityId, logoUrl = null }: { entityId: str
             </div>
           ) : (
             <form
-              className="flex gap-2"
+              className={cn("grid gap-2", placeName && "border-2 border-mad-vermillion bg-mad-vermillion/5 p-3")}
               onSubmit={(event) => {
                 event.preventDefault()
                 tagEatery(eateryInput)
               }}
             >
+              {placeName ? (
+                <p className="text-sm font-semibold">
+                  {placeName} isn't tagged on Instagram yet. Type their Instagram handle and tap Tag.
+                </p>
+              ) : null}
+              <div className="flex gap-2">
               <input
                 value={eateryInput}
                 onChange={(e) => setEateryInput(e.target.value)}
@@ -443,6 +473,7 @@ export function FudiPhotoWorkspace({ entityId, logoUrl = null }: { entityId: str
               <Button type="submit" variant="outline" disabled={!cleanHandle(eateryInput)}>
                 Tag
               </Button>
+              </div>
             </form>
           )}
           {!tagged && knownHandles.length > 0 ? (
@@ -455,9 +486,11 @@ export function FudiPhotoWorkspace({ entityId, logoUrl = null }: { entityId: str
             </div>
           ) : null}
           <p className="text-xs text-mad-black/60">
-            {!tagged && eateryPin(caption)
-              ? `The caption names ${eateryPin(caption)} for now. Add their Instagram to tag them, and it's remembered for next time.`
-              : "Goes at the end of the caption, so it links to them on the feed post."}
+            {tagged
+              ? "Goes at the end of the caption, so it links to them on the feed post. Remembered for next time."
+              : eateryPin(caption)
+                ? `Until then the caption only names ${eateryPin(caption)}, which doesn't link to them. Their handle is remembered for next time.`
+                : "Goes at the end of the caption, so it links to them on the feed post."}
           </p>
         </section>
 
