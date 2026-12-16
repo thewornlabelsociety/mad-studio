@@ -36,7 +36,15 @@ export type BriefPiece = {
   image: string
   addedDaysAgo: number | null
   /** FÜDI: what this is (deal, event, post, listing, trail), where, and its dates. */
-  fudi?: { type: string; place: string | null; location: string | null; endsAt: string | null; eventDate: string | null }
+  fudi?: {
+    type: string
+    place: string | null
+    location: string | null
+    endsAt: string | null
+    eventDate: string | null
+    /** The eatery's Instagram handle, when FÜDI holds it. */
+    instagram: string | null
+  }
 }
 
 export type BriefPost = { date: string; what: string; channel: string }
@@ -97,6 +105,7 @@ function fudiDetails(r: { brand: string | null; copy_draft: unknown }): NonNulla
     location: str(m.location) || null,
     endsAt: str(m.expires_at) || null,
     eventDate: str(m.event_date) || null,
+    instagram: str(obj(m.eatery_socials).instagram) || null,
   }
 }
 

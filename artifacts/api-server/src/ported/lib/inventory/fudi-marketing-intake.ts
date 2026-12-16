@@ -7,6 +7,7 @@ import {
   fudiSupabaseWebsiteItemId,
   type FudiFeedItem,
   type FudiFeedItemType,
+  type EaterySocials,
 } from "@/lib/inventory/fudi-feed"
 import { parsePrice } from "@/lib/inventory/types"
 import { FUDI_ENTITY_ID } from "@/lib/studio/fudi-platform"
@@ -26,6 +27,8 @@ export type MappedFudiSupabaseRow = {
   targetUrl?: string | null
   expiresAt?: string | null
   eventDate?: string | null
+  /** The eatery's own social handles, when FÜDI holds them. */
+  socials?: EaterySocials | null
   /** Used to pick the newest rows when capping a pull batch. */
   sourceCreatedAtMs: number
 }
@@ -134,6 +137,7 @@ export async function upsertFudiSupabaseMappedRow(
     targetUrl: row.targetUrl,
     expiresAt: row.expiresAt,
     eventDate: row.eventDate,
+    socials: row.socials ?? null,
   }) as Json
 
   const base = {

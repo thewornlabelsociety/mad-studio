@@ -32,7 +32,7 @@ export async function GET(request: Request) {
       text: briefToText(brief),
       // FÜDI: what's on now, for the photo maker's photo picker.
       photos: brief.kind === "fudi"
-        ? brief.pieces.map((p) => ({ id: p.id, title: p.title, image: p.image, place: p.fudi?.place ?? null, type: p.fudi?.type ?? null }))
+        ? brief.pieces.map((p) => ({ id: p.id, title: p.title, image: p.image, place: p.fudi?.place ?? null, instagram: p.fudi?.instagram ?? null, type: p.fudi?.type ?? null }))
         : [],
     })
   } catch (error) {

@@ -5,7 +5,7 @@ import {
   parseMappedRowPrice,
   upsertFudiSupabaseMappedRow,
 } from "@/lib/inventory/fudi-marketing-intake"
-import type { FudiFeedItemType } from "@/lib/inventory/fudi-feed"
+import { eaterySocialsFromRow, type FudiFeedItemType } from "@/lib/inventory/fudi-feed"
 import { FUDI_ENTITY_ID } from "@/lib/studio/fudi-platform"
 import {
   getFudiSupabaseClient,
@@ -263,6 +263,7 @@ function baseMappedRow(input: {
     eventDate:
       input.eventDate ??
       stringField(input.row, "event_date", "starts_at", "start_time", "date"),
+    socials: eaterySocialsFromRow(input.row),
     sourceCreatedAtMs: rowCreatedAtMs(input.row),
   }
 }

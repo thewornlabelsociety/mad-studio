@@ -1,14 +1,16 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Check, Copy, Download, ImagePlus, Loader2, Share2, Sparkles } from "lucide-react"
+import { AtSign, Check, Copy, Download, ImagePlus, Loader2, Share2, Sparkles, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { useSlidesOut } from "@/components/planner/day-draft-target"
 import { Button } from "@/components/ui/button"
+import { cleanHandle, taggedEatery, withEateryTag } from "@/lib/director/fudi-eatery-tag"
 import { fudiPhotoKey, type FudiPhoto, type FudiPhotoDraft } from "@/lib/director/fudi-photo-handoff"
 import { proxiedImageUrl, uploadRenderedPng } from "@/lib/studio/final-artwork"
 import { bakeStoryPng, onTouchDevice, shareOrDownloadStory } from "@/lib/templates/use-kit-stories"
+import { useBrandSetting } from "@/lib/use-brand-setting"
 import { useRememberedState } from "@/lib/use-remembered-state"
 import { cn } from "@/lib/utils"
 
@@ -62,9 +64,12 @@ function PhotoCard({
   look,
   place,
   format,
+  logoUrl = null,
 }: {
   photo: FudiPhoto | null
   entityId: string
+  /** The brand's own logo from Brand and settings; the FÜDI wordmark in text when there's none. */
+  logoUrl?: string | null
   line: string
   subline: string
   look: Look
@@ -146,12 +151,22 @@ function PhotoCard({
           )
         ) : null}
       </div>
-      <p
-        className="absolute font-extrabold tracking-tight"
-        style={{ right: "5%", top: story ? "6%" : "5%", color: "#fff", fontSize: "3.4cqw", textShadow: "0 0.3cqw 1.2cqw rgba(0,0,0,.5)" }}
-      >
-        FÜDI
-      </p>
+      {logoUrl ? (
+        <img
+          src={proxiedImageUrl(logoUrl, entityId)}
+          crossOrigin="anonymous"
+          alt="FÜDI"
+          className="absolute object-contain"
+          style={{ right: "5%", top: story ? "6%" : "5%", height: "7cqw", maxWidth: "26%" }}
+        />
+      ) : (
+        <p
+          className="absolute font-extrabold tracking-tight"
+          style={{ right: "5%", top: story ? "6%" : "5%", color: "#fff", fontSize: "3.4cqw", textShadow: "0 0.3cqw 1.2cqw rgba(0,0,0,.5)" }}
+        >
+          FÜDI
+        </p>
+      )}
     </div>
   )
 }
@@ -161,7 +176,7 @@ function PhotoCard({
  * a caption that sends people into the app. Suggested lines to tap, all of it
  * editable.
  */
-export function FudiPhotoWorkspace({ entityId }: { entityId: string }) {
+export function FudiPhotoWorkspace({ entityId, logoUrl = null }: { entityId: string; logoUrl?: string | null }) {
   const out = useSlidesOut(entityId)
   const base = `mad.fudiPhotoWork.${entityId}`
   const [photos, setPhotos] = useRememberedState<FudiPhoto[]>(`${base}.photos`, [])
@@ -174,6 +189,14 @@ export function FudiPhotoWorkspace({ entityId }: { entityId: string }) {
   const [look, setLook] = useRememberedState<Look>(`${base}.look`, "lime")
   const [place, setPlace] = useRememberedState<Place>(`${base}.place`, "bottom")
   const [title, setTitle] = useRememberedState<string>(`${base}.title`, "FÜDI post")
+  // Eatery handles you've tagged before, by the place's name on FÜDI, saved on the brand.
+  const [eateries, setEateries] = useBrandSetting<Record<string, string>>(
+    entityId,
+    "fudi_eatery_handles",
+    `mad.fudiEateries.${entityId}`,
+    {}
+  )
+  const [eateryInput, setEateryInput] = useState("")
   const [feed, setFeed] = useState<FudiPhoto[] | null>(null)
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState<"send" | "save" | null>(null)
@@ -212,6 +235,26 @@ export function FudiPhotoWorkspace({ entityId }: { entityId: string }) {
   }, [picking, feed, entityId])
 
   const photo = photos.find((p) => p.id === photoId) ?? photos[0] ?? null
+  const tagged = taggedEatery(caption)
+  const placeName = photo?.place?.trim() || null
+  const knownHandles = [...new Set(Object.values(eateries))].slice(0, 8)
+
+  // The eatery tags itself: its handle from FÜDI, else the one you used for this place before.
+  const autoHandle = cleanHandle(photo?.instagram ?? "") || (placeName ? eateries[placeName.toLowerCase()] ?? "" : "")
+  useEffect(() => {
+    if (!autoHandle || tagged) return
+    setCaption((current) => withEateryTag(current, autoHandle))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photo?.id, autoHandle])
+
+  /** Tag the eatery in the caption, and remember its handle for next time. */
+  function tagEatery(raw: string) {
+    const handle = cleanHandle(raw)
+    setCaption((current) => withEateryTag(current, handle))
+    setEateryInput("")
+    if (!handle) return
+    setEateries((current) => ({ ...current, [(placeName ?? handle).toLowerCase()]: handle }))
+  }
   const lines = [...new Set([...suggestions, ...momentLines()].map((x) => x.trim()).filter(Boolean))].slice(0, 8)
 
   function choose(p: FudiPhoto) {
@@ -287,7 +330,7 @@ export function FudiPhotoWorkspace({ entityId }: { entityId: string }) {
         </div>
         <div className={cn("mx-auto w-full", format === "story" ? "max-w-[18rem]" : "max-w-[26rem]")}>
           <div ref={format === "post" ? postNode : storyNode}>
-            <PhotoCard photo={photo} entityId={entityId} line={line} subline={subline} look={look} place={place} format={format} />
+            <PhotoCard photo={photo} entityId={entityId} line={line} subline={subline} look={look} place={place} format={format} logoUrl={logoUrl} />
           </div>
         </div>
         {/* The other shape, kept ready so the Story version can be offered too. */}
@@ -363,6 +406,50 @@ export function FudiPhotoWorkspace({ entityId }: { entityId: string }) {
             <button type="button" onClick={() => setFormat("post")} className={chip(format === "post")}>Feed post</button>
             <button type="button" onClick={() => setFormat("story")} className={chip(format === "story")}>Story</button>
           </div>
+        </section>
+
+        <section className="grid gap-2">
+          <h2 className="font-typewriter text-xs font-bold tracking-widest uppercase">Tag the eatery</h2>
+          {tagged ? (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="inline-flex items-center gap-1 border border-mad-black px-2 py-1 font-semibold">
+                <AtSign className="size-3.5" aria-hidden />
+                {tagged}
+              </span>
+              <button type="button" onClick={() => tagEatery("")} aria-label="Take the eatery tag off" className="inline-flex size-7 items-center justify-center border border-mad-black/40 hover:border-mad-black">
+                <X className="size-3.5" aria-hidden />
+              </button>
+            </div>
+          ) : (
+            <form
+              className="flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                tagEatery(eateryInput)
+              }}
+            >
+              <input
+                value={eateryInput}
+                onChange={(e) => setEateryInput(e.target.value)}
+                placeholder={placeName ? `${placeName}'s Instagram, e.g. @roost` : "Their Instagram, e.g. @roost"}
+                aria-label="The eatery's Instagram handle"
+                className="h-9 min-w-0 flex-1 border border-mad-black/40 px-3 text-sm"
+              />
+              <Button type="submit" variant="outline" disabled={!cleanHandle(eateryInput)}>
+                Tag
+              </Button>
+            </form>
+          )}
+          {!tagged && knownHandles.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {knownHandles.map((handle) => (
+                <button key={handle} type="button" onClick={() => tagEatery(handle)} className={chip(false)}>
+                  @{handle}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <p className="text-xs text-mad-black/60">Goes at the end of the caption, so it links to them on the feed post.</p>
         </section>
 
         <section className="grid gap-2">

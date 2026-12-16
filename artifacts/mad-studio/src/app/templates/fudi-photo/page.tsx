@@ -9,6 +9,13 @@ import { BackButton } from "@/components/layout/back-button"
 import { StudioAppShell } from "@/components/layout/studio-app-shell"
 import { TeamInviteModal } from "@/components/team/team-invite-modal"
 import { FudiPhotoWorkspace } from "@/components/templates/fudi-photo-workspace"
+
+/** The brand's own logo from Brand and settings, if one was uploaded. */
+function brandLogoUrl(brandIdentity: unknown): string | null {
+  if (!brandIdentity || typeof brandIdentity !== "object" || Array.isArray(brandIdentity)) return null
+  const presets = (brandIdentity as { visual_presets?: { logo_url?: unknown } }).visual_presets
+  return typeof presets?.logo_url === "string" && presets.logo_url.trim() ? presets.logo_url : null
+}
 import { createClient } from "@/lib/supabase/client"
 import { ENTITY_COOKIE } from "@/lib/types"
 
@@ -52,7 +59,7 @@ export default async function FudiPhotoPage({ searchParams }: PageProps) {
 
   const { data: entityRow } = await supabase
     .from("entities")
-    .select("id, organization_id")
+    .select("id, organization_id, brand_identity")
     .eq("id", activeSummary.id)
     .maybeSingle()
 
@@ -83,7 +90,7 @@ export default async function FudiPhotoPage({ searchParams }: PageProps) {
       }
     >
       <BackButton fallback={`/today?eid=${encodeURIComponent(activeSummary.id)}`} />
-      <FudiPhotoWorkspace entityId={activeSummary.id} />
+      <FudiPhotoWorkspace entityId={activeSummary.id} logoUrl={brandLogoUrl(entityRow?.brand_identity)} />
     </StudioAppShell>
   )
 }

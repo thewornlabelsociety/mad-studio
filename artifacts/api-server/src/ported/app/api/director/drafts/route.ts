@@ -27,10 +27,20 @@ export async function GET(request: Request) {
 
   // Piece photos for the cards.
   const ids = [...new Set((data ?? []).flatMap((d) => (d.item_ids as string[] | null) ?? []))]
-  const pieces: Record<string, { title: string; image: string | null }> = {}
+  // FÜDI pieces also carry the eatery and its Instagram, for tagging it on the post.
+  const pieces: Record<string, { title: string; image: string | null; place?: string | null; instagram?: string | null }> = {}
   if (ids.length > 0) {
-    const { data: rows } = await access.supabase.from("marketing_entities").select("id, title, images").in("id", ids)
-    for (const r of rows ?? []) pieces[r.id as string] = { title: r.title as string, image: ((r.images as string[] | null) ?? [])[0] ?? null }
+    const { data: rows } = await access.supabase.from("marketing_entities").select("id, title, images, brand, copy_draft").in("id", ids)
+    for (const r of rows ?? []) {
+      const meta = ((r.copy_draft as { metadata?: { eatery_socials?: { instagram?: unknown } } } | null)?.metadata) ?? null
+      const instagram = typeof meta?.eatery_socials?.instagram === "string" ? meta.eatery_socials.instagram : null
+      pieces[r.id as string] = {
+        title: r.title as string,
+        image: ((r.images as string[] | null) ?? [])[0] ?? null,
+        place: (r.brand as string | null) ?? null,
+        instagram,
+      }
+    }
   }
   return HttpResponse.json({ date, drafts: data ?? [], pieces })
 }

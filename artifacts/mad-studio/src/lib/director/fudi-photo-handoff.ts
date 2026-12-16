@@ -5,7 +5,15 @@
  */
 import type { DirectorDraft, DraftsResponse } from "./client"
 
-export type FudiPhoto = { id: string; title: string; image: string; place?: string | null }
+export type FudiPhoto = {
+  id: string
+  title: string
+  image: string
+  /** The eatery's name on FÜDI. */
+  place?: string | null
+  /** The eatery's Instagram handle, when FÜDI holds it. */
+  instagram?: string | null
+}
 
 export type FudiPhotoDraft = {
   /** Feed photos to use, first one shown first. */
@@ -33,7 +41,13 @@ export function fudiPhotoHref(entityId: string, draft: DirectorDraft, pieces: Dr
   const photos: FudiPhoto[] = draft.item_ids
     .map((id) => ({ id, piece: pieces[id] }))
     .filter((x) => x.piece?.image)
-    .map((x) => ({ id: x.id, title: x.piece.title, image: x.piece.image as string }))
+    .map((x) => ({
+      id: x.id,
+      title: x.piece.title,
+      image: x.piece.image as string,
+      place: x.piece.place ?? null,
+      instagram: x.piece.instagram ?? null,
+    }))
   const first = draft.slides.find((s) => s.headline.trim()) ?? draft.slides[0]
   const value: FudiPhotoDraft = {
     photos,

@@ -76,6 +76,8 @@ export function fudiSupabaseCopyDraft(input: {
   targetUrl?: string | null
   expiresAt?: string | null
   eventDate?: string | null
+  /** The eatery's own social handles, when FÜDI holds them. */
+  socials?: EaterySocials | null
 }): Record<string, unknown> {
   return {
     source: "fudi_supabase",
@@ -87,8 +89,52 @@ export function fudiSupabaseCopyDraft(input: {
       target_url: input.targetUrl ?? null,
       expires_at: input.expiresAt ?? null,
       event_date: input.eventDate ?? null,
+      eatery_socials: input.socials ?? null,
     },
   }
+}
+
+export type EaterySocials = { instagram?: string; facebook?: string; tiktok?: string }
+
+/** A handle without @, spaces or a profile link around it. */
+function cleanSocialHandle(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^https?:\/\/(www\.)?(instagram|facebook|tiktok)\.com\//i, "")
+    .replace(/^@+/, "")
+    .replace(/[/?#].*$/, "")
+    .replace(/[^A-Za-z0-9._-]/g, "")
+    .slice(0, 50)
+}
+
+const SOCIAL_FIELDS: Record<keyof EaterySocials, string[]> = {
+  instagram: ["instagram", "instagram_handle", "instagram_username", "instagram_url", "eatery_instagram", "ig_handle"],
+  facebook: ["facebook", "facebook_handle", "facebook_page", "facebook_url", "eatery_facebook"],
+  tiktok: ["tiktok", "tiktok_handle", "tiktok_username", "tiktok_url", "eatery_tiktok"],
+}
+
+/**
+ * The eatery's handles from a FÜDI row: on the row itself, under a socials
+ * object, or on a joined eatery or venue row. Null when FÜDI holds none.
+ */
+export function eaterySocialsFromRow(row: Record<string, unknown>): EaterySocials | null {
+  const asObj = (v: unknown): Record<string, unknown> | null =>
+    v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+  const places = [row, asObj(row.socials), asObj(row.social_links), asObj(row.eateries), asObj(row.eatery), asObj(row.venue)]
+  const out: EaterySocials = {}
+  for (const key of Object.keys(SOCIAL_FIELDS) as Array<keyof EaterySocials>) {
+    for (const place of places) {
+      if (!place) continue
+      const field = SOCIAL_FIELDS[key].find((name) => typeof place[name] === "string" && (place[name] as string).trim())
+      if (!field) continue
+      const handle = cleanSocialHandle(place[field] as string)
+      if (handle) {
+        out[key] = handle
+        break
+      }
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null
 }
 
 export function isFudiSupabaseSyncRequest(body: {
