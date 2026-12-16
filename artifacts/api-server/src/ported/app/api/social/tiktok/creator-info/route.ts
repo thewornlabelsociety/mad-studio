@@ -5,6 +5,7 @@ import {
   queryTikTokCreatorInfo,
   resolveTikTokConnection,
   tiktokAppAudited,
+  tiktokPostMode,
 } from "@/lib/social/tiktok-publisher"
 import { createClient } from "@/lib/supabase/server"
 
@@ -17,6 +18,7 @@ const querySchema = z.object({
 /**
  * Creator info for the TikTok posting screen: who the post goes to, which
  * privacy levels they can pick and which interactions they've turned off.
+ * Inbox mode only names the connected account: creator_info needs video.publish.
  */
 export async function GET(request: Request) {
   try {
@@ -61,6 +63,14 @@ export async function GET(request: Request) {
       )
     }
 
+    if (tiktokPostMode() === "inbox") {
+      return HttpResponse.json({
+        ok: true,
+        mode: "inbox",
+        accountName: connection.accountName,
+      })
+    }
+
     const result = await queryTikTokCreatorInfo(connection.accessToken)
     if (!result.ok) {
       return HttpResponse.json({ error: result.error }, { status: result.status })
@@ -68,6 +78,7 @@ export async function GET(request: Request) {
 
     return HttpResponse.json({
       ok: true,
+      mode: "direct",
       ...result.info,
       audited: tiktokAppAudited(),
     })

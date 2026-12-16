@@ -49,6 +49,7 @@ import {
   tiktokPostProblems,
   tiktokPostSettingsFromDraft,
   type TikTokPostDraft,
+  type TikTokPostMode,
   type TikTokPostSettings,
 } from "@/lib/social/tiktok-post-settings"
 import {
@@ -99,7 +100,7 @@ type Props = {
     mediaByChannel: MediaByChannel,
     carouselUrls: string[] | null,
     storyUrls: string[] | null,
-    /** What was picked on the TikTok posting screen (null with no TikTok card). */
+    /** What was picked on the TikTok posting screen (null with no TikTok card, or for inbox drafts). */
     tiktokSettings: TikTokPostSettings | null
   ) => void
   confirming: boolean
@@ -129,11 +130,20 @@ const FRAME: Record<SchedulerChannel, string> = {
 
 function channelNote(
   channel: SchedulerChannel,
-  carousel: boolean
+  carousel: boolean,
+  tiktokMode: TikTokPostMode = "inbox"
 ): {
   auto: boolean
   text: string
 } {
+  if (channel === "tiktok" && tiktokMode === "inbox") {
+    return {
+      auto: true,
+      text: carousel
+        ? "Goes to your TikTok inbox as a photo carousel draft if TikTok is connected in Socials. Finish it in the TikTok app: add a sound, then post."
+        : "Goes to your TikTok inbox as a draft if TikTok is connected in Socials. Finish it in the TikTok app: add a sound and the caption, then post.",
+    }
+  }
   if (channel === "tiktok" && carousel) {
     return {
       auto: true,
@@ -490,10 +500,20 @@ export function ReviewBeforeSchedule({
         videoDurationSec: tiktokVideoDurationSec,
       })
     : []
-  const tiktokBrandedOn = tiktokDraft.disclose && tiktokDraft.brandedContent
+  const tiktokInbox = tiktokCreator.status === "inbox"
+  const tiktokBrandedOn =
+    !tiktokInbox && tiktokDraft.disclose && tiktokDraft.brandedContent
   const cards = baseCards.map((card) =>
     card.slot.channel === "tiktok"
-      ? { ...card, blocking: [...card.blocking, ...tiktokProblems] }
+      ? {
+          ...card,
+          blocking: [...card.blocking, ...tiktokProblems],
+          // Direct Post: the note describes posting straight to TikTok.
+          note:
+            tiktokCreator.status === "ready"
+              ? channelNote("tiktok", Boolean(card.slides), "direct")
+              : card.note,
+        }
       : card
   )
 
@@ -515,13 +535,14 @@ export function ReviewBeforeSchedule({
       isCarousel && artwork.storySlides.length >= 2
         ? artwork.storySlides
         : null
-    const tiktokSettings = tiktokBaseCard
+    // Inbox drafts carry no posting-screen choices.
+    const tiktokSettings = tiktokBaseCard && !tiktokInbox
       ? tiktokPostSettingsFromDraft(tiktokDraft, {
           info: tiktokCreator.status === "ready" ? tiktokCreator.info : null,
           isPhoto: tiktokIsPhoto,
         })
       : null
-    if (tiktokBaseCard && !tiktokSettings) return
+    if (tiktokBaseCard && !tiktokInbox && !tiktokSettings) return
     onConfirm(mediaByChannel, carouselUrls, storyUrls, tiktokSettings)
   }
 
@@ -646,6 +667,7 @@ export function ReviewBeforeSchedule({
                     draft={tiktokDraft}
                     onChange={setTiktokDraft}
                     isPhoto={tiktokIsPhoto}
+                    caption={card.caption}
                   />
                 ) : null}
 
@@ -686,7 +708,8 @@ export function ReviewBeforeSchedule({
                   ? `Fix or leave out ${blockingCount === 1 ? "the channel" : "channels"} marked "Won't post".`
                   : `${cards.length} post${cards.length === 1 ? "" : "s"} ready.`}
             </p>
-            {tiktokBaseCard ? (
+            {/* Direct Post only: in inbox mode TikTok shows its own consent in the app. */}
+            {tiktokBaseCard && tiktokCreator.status === "ready" ? (
               <p className="text-[0.75rem] text-neutral-500">
                 By posting, you agree to TikTok&apos;s{" "}
                 {tiktokBrandedOn ? (

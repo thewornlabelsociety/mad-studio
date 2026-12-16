@@ -1,7 +1,10 @@
 import { createAdminClient } from "@/lib/supabase/admin"
 import { TIKTOK_PHOTO_MAX } from "@/lib/social/tiktok-media-guard"
+import { tiktokPostMode, type TikTokPostMode } from "@/lib/social/tiktok-mode"
 import { refreshTikTokConnectionIfNeeded } from "@/lib/social/tiktok-token-refresh"
 import type { TikTokPostSettings, TikTokPrivacyLevel } from "@/lib/social/types"
+
+export { tiktokPostMode, type TikTokPostMode }
 
 type DbClient = ReturnType<typeof createAdminClient> | {
   from: ReturnType<typeof createAdminClient>["from"]
@@ -72,7 +75,20 @@ export type TikTokConnection = {
 }
 
 export type TikTokPublishResult =
-  | { ok: true; publishId: string; privacyLevel: string; mediaType: "VIDEO" | "PHOTO" }
+  | {
+      ok: true
+      /** "inbox": a draft waiting in the creator's TikTok inbox; no privacy level yet. */
+      mode: "inbox"
+      publishId: string
+      mediaType: "VIDEO" | "PHOTO"
+    }
+  | {
+      ok: true
+      mode: "direct"
+      publishId: string
+      privacyLevel: string
+      mediaType: "VIDEO" | "PHOTO"
+    }
   | { ok: false; error: string; status: number }
 
 export type TikTokCreatorInfo = {
@@ -193,6 +209,9 @@ function describeError(envelope: TikTokEnvelope<unknown>, status: number): strin
   if (code === "unaudited_client_can_only_post_to_private_accounts") {
     return "TikTok app is unaudited: posts must be private (SELF_ONLY) and the account set to private."
   }
+  if (code === "scope_not_authorized") {
+    return "TikTok hasn't given Mad Studio permission for this. Reconnect TikTok under Settings → Social."
+  }
   if (code === "spam_risk_too_many_posts" || code === "reached_active_user_cap") {
     return "This TikTok account can't take more posts right now. Try again later."
   }
@@ -255,7 +274,7 @@ export async function queryTikTokCreatorInfo(
   }
 }
 
-/** Where TikTok is up to with a Direct Post (download, processing, live, failed). */
+/** Where TikTok is up to with a post or draft (download, processing, inbox, live, failed). */
 export async function fetchTikTokPublishStatus(
   accessToken: string,
   publishId: string
@@ -380,8 +399,10 @@ export async function verifyTikTokConnection(input: {
 }
 
 /**
- * Direct Post via the TikTok Content Posting API, pulling media from a public URL.
- * With 2+ `photoUrls` (JPEG/WEBP) it posts one photo-mode carousel instead.
+ * Sends a post via the TikTok Content Posting API, pulling media from a public URL.
+ * With 2+ `photoUrls` (JPEG/WEBP) it sends one photo-mode carousel instead.
+ * Inbox mode (default) uploads a draft to the creator's TikTok inbox and ignores
+ * the posting-screen settings; direct mode publishes with them.
  */
 export async function publishToTikTok(input: {
   accessToken: string
@@ -389,9 +410,56 @@ export async function publishToTikTok(input: {
   caption: string
   autoAddMusic?: boolean
   photoUrls?: string[] | null
-  /** Posting-screen choices; absent → private with interactions on (sandbox default). */
+  /** Direct mode only: posting-screen choices; absent → private with interactions on. */
   settings?: TikTokPostSettings | null
+  /** Defaults to TIKTOK_POST_MODE. */
+  mode?: TikTokPostMode
 }): Promise<TikTokPublishResult> {
+  const mode = input.mode ?? tiktokPostMode()
+  const carousel =
+    input.photoUrls && input.photoUrls.length >= 2
+      ? input.photoUrls.slice(0, TIKTOK_PHOTO_MAX)
+      : null
+  const video = !carousel && isVideoUrl(input.mediaUrl)
+  const mediaUrl = tiktokVerifiedMediaUrl(input.mediaUrl)
+  const photoImages = carousel
+    ? carousel.map(tiktokVerifiedMediaUrl)
+    : [mediaUrl]
+  const mediaType = video ? "VIDEO" : "PHOTO"
+  const photoPostInfo = {
+    title: input.caption.split("\n")[0].slice(0, 90),
+    description: input.caption.slice(0, 4000),
+  }
+  const photoSource = {
+    source: "PULL_FROM_URL",
+    photo_cover_index: 0,
+    photo_images: photoImages,
+  }
+
+  if (mode === "inbox") {
+    // Video drafts carry no caption; the creator adds it in the TikTok app.
+    const sent = await initTikTokPost(
+      input.accessToken,
+      video
+        ? {
+            path: "/post/publish/inbox/video/init/",
+            body: { source_info: { source: "PULL_FROM_URL", video_url: mediaUrl } },
+          }
+        : {
+            path: "/post/publish/content/init/",
+            body: {
+              post_info: photoPostInfo,
+              source_info: photoSource,
+              post_mode: "MEDIA_UPLOAD",
+              media_type: "PHOTO",
+            },
+          }
+    )
+    return sent.ok
+      ? { ok: true, mode: "inbox", publishId: sent.publishId, mediaType }
+      : sent
+  }
+
   const settings = input.settings ?? null
   if (settings) {
     const settingsError = tiktokPostSettingsError(settings)
@@ -404,22 +472,13 @@ export async function publishToTikTok(input: {
         brand_organic_toggle: settings.brandOrganic,
       }
     : {}
-  const carousel =
-    input.photoUrls && input.photoUrls.length >= 2
-      ? input.photoUrls.slice(0, TIKTOK_PHOTO_MAX)
-      : null
-  const video = !carousel && isVideoUrl(input.mediaUrl)
-  const mediaUrl = tiktokVerifiedMediaUrl(input.mediaUrl)
-  const photoImages = carousel
-    ? carousel.map(tiktokVerifiedMediaUrl)
-    : [mediaUrl]
 
-  try {
-    const { status, envelope } = video
-      ? await tiktokPost<{ publish_id?: string }>(
-          "/post/publish/video/init/",
-          input.accessToken,
-          {
+  const sent = await initTikTokPost(
+    input.accessToken,
+    video
+      ? {
+          path: "/post/publish/video/init/",
+          body: {
             post_info: {
               title: input.caption.slice(0, 2200),
               privacy_level: privacyLevel,
@@ -429,30 +488,42 @@ export async function publishToTikTok(input: {
               ...disclosure,
             },
             source_info: { source: "PULL_FROM_URL", video_url: mediaUrl },
-          }
-        )
-      : await tiktokPost<{ publish_id?: string }>(
-          "/post/publish/content/init/",
-          input.accessToken,
-          {
+          },
+        }
+      : {
+          path: "/post/publish/content/init/",
+          body: {
             post_info: {
-              title: input.caption.split("\n")[0].slice(0, 90),
-              description: input.caption.slice(0, 4000),
+              ...photoPostInfo,
               privacy_level: privacyLevel,
               disable_comment: settings ? !settings.allowComment : false,
               auto_add_music: input.autoAddMusic ?? false,
               ...disclosure,
             },
-            source_info: {
-              source: "PULL_FROM_URL",
-              photo_cover_index: 0,
-              photo_images: photoImages,
-            },
+            source_info: photoSource,
             post_mode: "DIRECT_POST",
             media_type: "PHOTO",
-          }
-        )
+          },
+        }
+  )
+  return sent.ok
+    ? { ok: true, mode: "direct", publishId: sent.publishId, privacyLevel, mediaType }
+    : sent
+}
 
+/** Calls a Content Posting init endpoint and returns TikTok's publish_id. */
+async function initTikTokPost(
+  accessToken: string,
+  request: { path: string; body: unknown }
+): Promise<
+  { ok: true; publishId: string } | { ok: false; error: string; status: number }
+> {
+  try {
+    const { status, envelope } = await tiktokPost<{ publish_id?: string }>(
+      request.path,
+      accessToken,
+      request.body
+    )
     const publishId = envelope.data?.publish_id
     const code = envelope.error?.code
     if (status >= 400 || (code && code !== "ok") || !publishId) {
@@ -462,12 +533,7 @@ export async function publishToTikTok(input: {
         status: status === 401 ? 401 : 502,
       }
     }
-    return {
-      ok: true,
-      publishId,
-      privacyLevel,
-      mediaType: video ? "VIDEO" : "PHOTO",
-    }
+    return { ok: true, publishId }
   } catch (error) {
     return {
       ok: false,

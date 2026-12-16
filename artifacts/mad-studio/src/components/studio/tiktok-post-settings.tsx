@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { Check, Copy } from "lucide-react"
+import { toast } from "sonner"
 
 import {
   TIKTOK_NOT_AUDITED_NOTE,
@@ -10,10 +12,14 @@ import {
   type TikTokCreatorInfo,
   type TikTokCreatorInfoState,
   type TikTokPostDraft,
+  type TikTokPostMode,
 } from "@/lib/social/tiktok-post-settings"
 import { cn } from "@/lib/utils"
 
-/** Loads who the TikTok post goes to, and what they allow, while `enabled`. */
+/**
+ * Loads who the TikTok post goes to while `enabled`: in direct mode, what they
+ * allow too; in inbox mode, just the connected account's name.
+ */
 export function useTikTokCreatorInfo(
   entityId: string,
   enabled: boolean
@@ -33,12 +39,24 @@ export function useTikTokCreatorInfo(
         )
         const payload = (await response.json().catch(() => ({}))) as Partial<
           TikTokCreatorInfo
-        > & { ok?: boolean; error?: string }
+        > & {
+          ok?: boolean
+          error?: string
+          mode?: TikTokPostMode
+          accountName?: string
+        }
         if (cancelled) return
         if (!response.ok || payload.ok !== true) {
           setState({
             status: "error",
             error: payload.error || "Couldn't reach your TikTok account.",
+          })
+          return
+        }
+        if (payload.mode !== "direct") {
+          setState({
+            status: "inbox",
+            accountName: payload.accountName?.trim() ?? "",
           })
           return
         }
@@ -104,6 +122,88 @@ type Props = {
   onChange: (draft: TikTokPostDraft) => void
   /** Photo posts have no Duet or Stitch. */
   isPhoto: boolean
+  /** The card's caption, to copy into TikTok when the post goes as a draft. */
+  caption: string
+}
+
+/** Copies a caption so it can be pasted into the TikTok app. */
+export function CopyCaptionButton({
+  caption,
+  className,
+}: {
+  caption: string
+  className?: string
+}) {
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(caption)
+      setCopied(true)
+      toast.success("Caption copied.")
+    } catch {
+      toast.error("Couldn't copy. Select the caption and copy it yourself.")
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void copy()}
+      disabled={!caption.trim()}
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-50",
+        className
+      )}
+    >
+      {copied ? (
+        <Check className="size-3.5 text-emerald-600" aria-hidden />
+      ) : (
+        <Copy className="size-3.5" aria-hidden />
+      )}
+      {copied ? "Copied" : "Copy caption"}
+    </button>
+  )
+}
+
+/** Inbox mode: the post goes to the creator's TikTok inbox as a draft. */
+function TikTokInboxPanel({
+  accountName,
+  caption,
+  isPhoto,
+}: {
+  accountName: string
+  caption: string
+  isPhoto: boolean
+}) {
+  return (
+    <div className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+      <p className="text-xs text-neutral-700">
+        {accountName ? (
+          <>
+            Sends to{" "}
+            <span className="font-semibold text-mad-black">{accountName}</span>
+            &apos;s TikTok inbox as a draft.
+          </>
+        ) : (
+          "Sends to your TikTok inbox as a draft."
+        )}
+      </p>
+      <p className="text-[0.7rem] text-neutral-500">
+        {isPhoto
+          ? "Open TikTok, tap the notification, add a sound and check the caption, then post."
+          : "Open TikTok, tap the notification, add a sound and paste the caption, then post."}{" "}
+        Who can see it and comments are set in TikTok.
+      </p>
+      <CopyCaptionButton caption={caption} />
+    </div>
+  )
 }
 
 function Checkbox({
@@ -142,7 +242,22 @@ function Checkbox({
 }
 
 /** TikTok's posting screen for one TikTok card on Review before scheduling. */
-export function TikTokPostSettingsPanel({ creator, draft, onChange, isPhoto }: Props) {
+export function TikTokPostSettingsPanel({
+  creator,
+  draft,
+  onChange,
+  isPhoto,
+  caption,
+}: Props) {
+  if (creator.status === "inbox") {
+    return (
+      <TikTokInboxPanel
+        accountName={creator.accountName}
+        caption={caption}
+        isPhoto={isPhoto}
+      />
+    )
+  }
   // While loading, or on an error, the card's own message says what's up.
   if (creator.status !== "ready") return null
 

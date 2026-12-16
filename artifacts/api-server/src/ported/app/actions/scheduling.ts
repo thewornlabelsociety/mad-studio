@@ -16,7 +16,10 @@ import {
   tikTokMediaGuardError,
 } from "@/lib/social/tiktok-media-guard"
 import { packPayloadFor } from "@/lib/scheduling/pack-payload"
-import { tiktokPostSettingsError } from "@/lib/social/tiktok-publisher"
+import {
+  tiktokPostMode,
+  tiktokPostSettingsError,
+} from "@/lib/social/tiktok-publisher"
 import {
   tiktokPostSettingsSchema,
   type TikTokPostSettings,
@@ -167,7 +170,8 @@ export async function armCampaignMultiChannelDispatch(input: {
     if (tiktokMediaError) {
       return { ok: false, error: tiktokMediaError }
     }
-    if (input.tiktokSettings != null) {
+    // Inbox drafts ignore posting-screen choices; only Direct Post keeps them.
+    if (tiktokPostMode() === "direct" && input.tiktokSettings != null) {
       const parsedSettings = tiktokPostSettingsSchema.safeParse(input.tiktokSettings)
       if (!parsedSettings.success) {
         return {

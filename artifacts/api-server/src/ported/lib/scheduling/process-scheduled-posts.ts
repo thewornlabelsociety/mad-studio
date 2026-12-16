@@ -6,6 +6,7 @@ import {
   type ServiceDispatchContext,
 } from "@/lib/social/publish-campaign"
 import { tikTokMediaGuardError } from "@/lib/social/tiktok-media-guard"
+import { tiktokPostMode } from "@/lib/social/tiktok-mode"
 import {
   tiktokPostSettingsSchema,
   type TikTokPostSettings,
@@ -135,7 +136,8 @@ async function dispatchRow(
         return { ok: false, error: tiktokMediaError }
       }
       let tiktokSettings: TikTokPostSettings | null = null
-      if (payload.tiktok_settings != null) {
+      // Inbox drafts ignore saved posting-screen choices; only Direct Post uses them.
+      if (tiktokPostMode() === "direct" && payload.tiktok_settings != null) {
         const parsed = tiktokPostSettingsSchema.safeParse(payload.tiktok_settings)
         if (!parsed.success) {
           return {

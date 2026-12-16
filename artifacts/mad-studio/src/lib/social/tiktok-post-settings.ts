@@ -2,7 +2,12 @@
  * TikTok posting screen (Content Sharing Guidelines): who can see the post,
  * interactions and content disclosure. Mirrors `TikTokPostSettings` in the
  * api-server's `lib/social/types.ts`, which is what gets sent and stored.
+ *
+ * The server's TIKTOK_POST_MODE picks how posts go: "inbox" (default) sends a
+ * draft to the creator's TikTok inbox and skips this screen; "direct" uses it.
  */
+
+export type TikTokPostMode = "inbox" | "direct"
 
 export const TIKTOK_PRIVACY_LEVELS = [
   "PUBLIC_TO_EVERYONE",
@@ -55,7 +60,7 @@ export const EMPTY_TIKTOK_POST_DRAFT: TikTokPostDraft = {
   brandedContent: false,
 }
 
-/** GET /api/social/tiktok/creator-info */
+/** GET /api/social/tiktok/creator-info in direct mode */
 export type TikTokCreatorInfo = {
   creatorAvatarUrl: string | null
   creatorUsername: string
@@ -71,7 +76,10 @@ export type TikTokCreatorInfo = {
 export type TikTokCreatorInfoState =
   | { status: "loading" }
   | { status: "error"; error: string }
+  /** Direct mode: the posting screen's choices come from `info`. */
   | { status: "ready"; info: TikTokCreatorInfo }
+  /** Inbox mode: posts go to this account's TikTok inbox as drafts. */
+  | { status: "inbox"; accountName: string }
 
 export const TIKTOK_MUSIC_USAGE_URL =
   "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
@@ -103,6 +111,8 @@ export function tiktokPostProblems(input: {
 }): string[] {
   const { draft, creator } = input
   if (creator.status === "loading") return ["Checking your TikTok account…"]
+  // Inbox drafts: who can see it and comments are set in the TikTok app.
+  if (creator.status === "inbox") return []
   if (creator.status === "error") {
     return [
       /settings/i.test(creator.error)
