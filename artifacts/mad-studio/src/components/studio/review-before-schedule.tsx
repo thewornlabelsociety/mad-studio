@@ -4,6 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle, Check, Loader2, Smartphone } from "lucide-react"
 
 import { StoryCanvas } from "@/components/marketing/story-canvas"
+import {
+  TikTokPostSettingsPanel,
+  useTikTokCreatorInfo,
+  useVideoDurationSec,
+} from "@/components/studio/tiktok-post-settings"
 import type { StoryPreviewState } from "@/components/marketing/multi-platform-simulator"
 import {
   Dialog,
@@ -37,6 +42,15 @@ import {
   isTikTokVideoUrl,
   tikTokMediaGuardError,
 } from "@/lib/social/tiktok-media-guard"
+import {
+  EMPTY_TIKTOK_POST_DRAFT,
+  TIKTOK_BRANDED_CONTENT_POLICY_URL,
+  TIKTOK_MUSIC_USAGE_URL,
+  tiktokPostProblems,
+  tiktokPostSettingsFromDraft,
+  type TikTokPostDraft,
+  type TikTokPostSettings,
+} from "@/lib/social/tiktok-post-settings"
 import {
   partitionFormulaSlotGaps,
   unfilledFormulaSlots,
@@ -84,7 +98,9 @@ type Props = {
   onConfirm: (
     mediaByChannel: MediaByChannel,
     carouselUrls: string[] | null,
-    storyUrls: string[] | null
+    storyUrls: string[] | null,
+    /** What was picked on the TikTok posting screen (null with no TikTok card). */
+    tiktokSettings: TikTokPostSettings | null
   ) => void
   confirming: boolean
 }
@@ -239,6 +255,15 @@ export function ReviewBeforeSchedule({
   const [error, setError] = useState<string | null>(null)
   const [preparing, setPreparing] = useState(false)
   const preparedKey = useRef<string | null>(null)
+  const hasTikTok = slots.some((slot) => slot.channel === "tiktok")
+  const tiktokCreator = useTikTokCreatorInfo(entityId, open && hasTikTok)
+  const [tiktokDraft, setTiktokDraft] = useState<TikTokPostDraft>(
+    EMPTY_TIKTOK_POST_DRAFT
+  )
+  // A different brand posts to a different TikTok account: choose again.
+  useEffect(() => {
+    setTiktokDraft(EMPTY_TIKTOK_POST_DRAFT)
+  }, [entityId])
 
   const hasStory = slots.some((slot) => slot.channel === "instagram_story")
   const storyCardImage =
@@ -368,7 +393,7 @@ export function ReviewBeforeSchedule({
     carouselSlides,
   ])
 
-  const cards = useMemo(
+  const baseCards = useMemo(
     () =>
       slots.map((slot) => {
         const mediaUrl = artwork
@@ -446,6 +471,32 @@ export function ReviewBeforeSchedule({
     [slots, artwork, aspects, slideAspects, isCarousel, carouselSlides, pack, slugSeed, facebookStory]
   )
 
+  // TikTok's posting screen: photo carousels have no Duet/Stitch; videos have a max length.
+  const tiktokBaseCard = baseCards.find((card) => card.slot.channel === "tiktok")
+  const tiktokIsPhoto = Boolean(tiktokBaseCard?.slides)
+  const tiktokVideoUrl =
+    tiktokBaseCard &&
+    !tiktokIsPhoto &&
+    tiktokBaseCard.mediaUrl &&
+    isTikTokVideoUrl(tiktokBaseCard.mediaUrl)
+      ? tiktokBaseCard.mediaUrl
+      : null
+  const tiktokVideoDurationSec = useVideoDurationSec(tiktokVideoUrl)
+  const tiktokProblems = tiktokBaseCard
+    ? tiktokPostProblems({
+        draft: tiktokDraft,
+        creator: tiktokCreator,
+        isPhoto: tiktokIsPhoto,
+        videoDurationSec: tiktokVideoDurationSec,
+      })
+    : []
+  const tiktokBrandedOn = tiktokDraft.disclose && tiktokDraft.brandedContent
+  const cards = baseCards.map((card) =>
+    card.slot.channel === "tiktok"
+      ? { ...card, blocking: [...card.blocking, ...tiktokProblems] }
+      : card
+  )
+
   const blockingCount = cards.reduce(
     (total, card) => total + card.blocking.length,
     0
@@ -464,7 +515,14 @@ export function ReviewBeforeSchedule({
       isCarousel && artwork.storySlides.length >= 2
         ? artwork.storySlides
         : null
-    onConfirm(mediaByChannel, carouselUrls, storyUrls)
+    const tiktokSettings = tiktokBaseCard
+      ? tiktokPostSettingsFromDraft(tiktokDraft, {
+          info: tiktokCreator.status === "ready" ? tiktokCreator.info : null,
+          isPhoto: tiktokIsPhoto,
+        })
+      : null
+    if (tiktokBaseCard && !tiktokSettings) return
+    onConfirm(mediaByChannel, carouselUrls, storyUrls, tiktokSettings)
   }
 
   return (
@@ -582,6 +640,15 @@ export function ReviewBeforeSchedule({
                   {card.note.text}
                 </p>
 
+                {card.slot.channel === "tiktok" ? (
+                  <TikTokPostSettingsPanel
+                    creator={tiktokCreator}
+                    draft={tiktokDraft}
+                    onChange={setTiktokDraft}
+                    isPhoto={tiktokIsPhoto}
+                  />
+                ) : null}
+
                 {[...card.blocking, ...card.warnings].map((message) => (
                   <p
                     key={message}
@@ -611,13 +678,42 @@ export function ReviewBeforeSchedule({
         </div>
 
         <DialogFooter className="flex-row items-center justify-between gap-3 border-t border-neutral-200 px-5 py-3 sm:justify-between">
-          <p className="text-xs text-neutral-500">
-            {preparing
-              ? "Preparing the finished artwork…"
-              : blockingCount
-                ? `Fix or leave out ${blockingCount === 1 ? "the channel" : "channels"} marked "Won't post".`
-                : `${cards.length} post${cards.length === 1 ? "" : "s"} ready.`}
-          </p>
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs text-neutral-500">
+              {preparing
+                ? "Preparing the finished artwork…"
+                : blockingCount
+                  ? `Fix or leave out ${blockingCount === 1 ? "the channel" : "channels"} marked "Won't post".`
+                  : `${cards.length} post${cards.length === 1 ? "" : "s"} ready.`}
+            </p>
+            {tiktokBaseCard ? (
+              <p className="text-[0.75rem] text-neutral-500">
+                By posting, you agree to TikTok&apos;s{" "}
+                {tiktokBrandedOn ? (
+                  <>
+                    <a
+                      href={TIKTOK_BRANDED_CONTENT_POLICY_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline hover:text-mad-black"
+                    >
+                      Branded Content Policy
+                    </a>{" "}
+                    and{" "}
+                  </>
+                ) : null}
+                <a
+                  href={TIKTOK_MUSIC_USAGE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline hover:text-mad-black"
+                >
+                  Music Usage Confirmation
+                </a>
+                .
+              </p>
+            ) : null}
+          </div>
           <div className="flex gap-2">
             <button
               type="button"
