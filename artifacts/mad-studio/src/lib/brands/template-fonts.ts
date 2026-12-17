@@ -46,7 +46,7 @@ export const TEMPLATE_FONT_CHOICES: Record<TemplateFontRole, TemplateFontChoice[
   ],
 }
 
-export const DEFAULT_TEMPLATE_FONTS: TemplateFonts = { display: "josefin", serif: "bodoni", script: "delafield" }
+export const DEFAULT_TEMPLATE_FONTS: TemplateFonts = { display: "josefin", serif: "dm_serif", script: "delafield" }
 
 /** The choice for a role, falling back to the default if the saved id is unknown. */
 export function templateFontChoice(role: TemplateFontRole, id: string | null | undefined): TemplateFontChoice {

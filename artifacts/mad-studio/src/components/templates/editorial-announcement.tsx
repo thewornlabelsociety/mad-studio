@@ -6,9 +6,9 @@ import type { StoryBackground } from "@/lib/brands/story-kit"
 
 /** The moodboard's tall serif, signature script and spaced small caps. */
 // Brand kit fonts (lib/brands/template-fonts), with each one's readable weight and size scale.
-export const EDITORIAL_SERIF = "var(--kit-serif, 'Bodoni Moda', Didot, 'Times New Roman', serif)"
-export const EDITORIAL_SERIF_WEIGHT = "var(--kit-serif-weight, 600)"
-export const EDITORIAL_SERIF_SCALE = "var(--kit-serif-scale, 1)"
+export const EDITORIAL_SERIF = "var(--kit-serif, 'DM Serif Display', Georgia, 'Times New Roman', serif)"
+export const EDITORIAL_SERIF_WEIGHT = "var(--kit-serif-weight, 400)"
+export const EDITORIAL_SERIF_SCALE = "var(--kit-serif-scale, 0.96)"
 export const EDITORIAL_SCRIPT = "var(--kit-script, 'Mrs Saint Delafield', 'Brush Script MT', cursive)"
 export const EDITORIAL_SCRIPT_WEIGHT = "var(--kit-script-weight, 400)"
 export const EDITORIAL_SCRIPT_SCALE = "var(--kit-script-scale, 1)"
