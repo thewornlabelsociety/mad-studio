@@ -23,6 +23,13 @@ import { uploadRenderedPng } from "@/lib/studio/final-artwork"
 import { proxiedPhotoUrl, shrinkPhoto, uploadPhoto } from "@/lib/templates/upload-photo"
 import { bakeStoryPng, onTouchDevice, shareOrDownloadStory, shareStoryFiles } from "@/lib/templates/use-kit-stories"
 import { cn } from "@/lib/utils"
+import {
+  BACKGROUND_LIBRARY,
+  BACKGROUND_SET_LABELS,
+  libraryBackgroundFor,
+  type BackgroundSet,
+  type LibraryBackground,
+} from "@/lib/brands/background-library"
 import { requestAnnouncementDesign, type DesignedCard } from "@/lib/templates/announcement-design-client"
 
 type Props = {
@@ -228,6 +235,10 @@ function fromDesign(card: DesignedCard): CardDraft {
       details: padDetails(card.details),
       detailsLayout: card.detailsLayout,
       custom: { color: card.background, text: card.text, accent: card.accent_color },
+      ...(() => {
+        const row = BACKGROUND_LIBRARY.find((bg) => bg.id === card.backdrop)
+        return row ? { photo: row.src, photoShade: row.shade, photoText: row.text } : {}
+      })(),
     },
     backgroundId: null,
   }
@@ -278,6 +289,12 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
   /** A new starting point keeps the card's photo. */
   function startFrom(next: Announcement) {
     setValue((current) => ({ ...next, photo: current.photo, photoShade: current.photoShade, photoText: current.photoText }))
+  }
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [librarySet, setLibrarySet] = useState<BackgroundSet | "all">("all")
+  /** A ready-made background goes behind the words, with its own starting wash. */
+  function applyLibraryBackground(row: LibraryBackground) {
+    setValue((current) => ({ ...current, photo: row.src, photoShade: row.shade, photoText: row.text, custom: undefined }))
   }
   const [photoBusy, setPhotoBusy] = useState(false)
   async function onPhoto(file: File | undefined) {
@@ -376,7 +393,13 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
     }
     setDesigning(true)
     try {
-      const design = await requestAnnouncementDesign({ entityId, brief: brief.trim(), cards: briefCards, kit })
+      const design = await requestAnnouncementDesign({
+        entityId,
+        brief: brief.trim(),
+        cards: briefCards,
+        kit,
+        backdrops: BACKGROUND_LIBRARY.map((row) => ({ id: row.id, name: row.name, mood: BACKGROUND_SET_LABELS[row.set] })),
+      })
       const next = design.cards.map(fromDesign).slice(0, MAX_CARDS)
       if (next.length === 0) throw new Error("No cards came back. Try describing it another way.")
       setBeforeDesign(cards)
@@ -644,6 +667,69 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
                   onChange={(e) => setAiCaption(e.target.value)}
                 />
               </label>
+            ) : null}
+          </div>
+
+          <div className="grid gap-2 border-2 border-mad-black bg-white p-2.5">
+            <button
+              type="button"
+              aria-expanded={libraryOpen}
+              onClick={() => setLibraryOpen((open) => !open)}
+              className="flex items-center justify-between font-typewriter text-xs uppercase tracking-widest"
+            >
+              <span className="flex items-center gap-1.5">
+                <ImagePlus className="size-3.5" aria-hidden /> Backgrounds
+                {libraryBackgroundFor(value.photo) ? (
+                  <span className="normal-case tracking-normal text-mad-black/60">· {libraryBackgroundFor(value.photo)?.name}</span>
+                ) : null}
+              </span>
+              <span className="text-mad-black/60">{libraryOpen ? "Hide" : "Show"}</span>
+            </button>
+            {libraryOpen ? (
+              <>
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Background set">
+                  {(["all", "retro_surf", "golden_hour", "festival"] as const).map((set) => (
+                    <button
+                      key={set}
+                      type="button"
+                      aria-pressed={librarySet === set}
+                      onClick={() => setLibrarySet(set)}
+                      className={cn(
+                        "border border-mad-black/30 px-2 py-0.5 text-xs",
+                        librarySet === set ? "bg-mad-black text-mad-white" : "bg-white hover:border-mad-black"
+                      )}
+                    >
+                      {set === "all" ? "All" : BACKGROUND_SET_LABELS[set]}
+                    </button>
+                  ))}
+                </div>
+                <ul className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-4">
+                  {BACKGROUND_LIBRARY.filter((row) => librarySet === "all" || row.set === librarySet).map((row) => {
+                    const on = value.photo === row.src
+                    return (
+                      <li key={row.id}>
+                        <button
+                          type="button"
+                          onClick={() => applyLibraryBackground(row)}
+                          title={row.name}
+                          aria-label={`Use ${row.name} behind the words`}
+                          aria-pressed={on}
+                          className={cn(
+                            "block aspect-[9/16] w-full overflow-hidden border border-mad-black/20 hover:border-mad-black",
+                            on && "ring-2 ring-mad-black ring-offset-1"
+                          )}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={row.thumb} alt="" loading="lazy" className="size-full object-cover" />
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <p className="text-[11px] text-mad-black/60">
+                  Tap one to put it behind the words. Adjust the wash below if the words need more room to breathe.
+                </p>
+              </>
             ) : null}
           </div>
 
