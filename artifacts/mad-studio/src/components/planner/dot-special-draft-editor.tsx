@@ -12,7 +12,7 @@ import {
   useDotSpecial,
   type DotSpecial,
 } from "@/components/templates/dot-special"
-import { WLS_STORY_KIT } from "@/lib/brands/story-kit"
+import { wlsKitFor } from "@/lib/brands/story-kit"
 import type { Json } from "@/lib/database.types"
 import { updateDraftArtwork } from "@/lib/planner/day-drafts"
 import { uploadRenderedPng } from "@/lib/studio/final-artwork"
@@ -52,7 +52,8 @@ export function DotSpecialDraftEditor({
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const storyRef = useRef<HTMLDivElement>(null)
-  const background = WLS_STORY_KIT.find((bg) => bg.id === backgroundId) ?? WLS_STORY_KIT[0]
+  const kit = wlsKitFor()
+  const background = kit.find((bg) => bg.id === backgroundId) ?? kit[0]
 
   async function save() {
     if (!storyRef.current) return
@@ -100,7 +101,7 @@ export function DotSpecialDraftEditor({
             className="rounded-sm shadow-md"
           />
           <div className="flex flex-wrap gap-1" role="group" aria-label="Background">
-            {WLS_STORY_KIT.map((bg) => (
+            {kit.map((bg) => (
               <button
                 key={bg.id}
                 type="button"

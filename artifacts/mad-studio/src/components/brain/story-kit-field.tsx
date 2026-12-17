@@ -4,7 +4,12 @@ import { Plus, RotateCcw, Trash2 } from "lucide-react"
 
 import {
   contrastRatio,
+  NZ_SEASON_LABELS,
+  NZ_SEASON_MONTHS,
+  nzSeason,
   readableTextOn,
+  WLS_SEASONAL_KITS,
+  type NzSeason,
   STORY_ITEM_TRAITS,
   STORY_KIT_DARK_TEXT,
   STORY_KIT_LIGHT_TEXT,
@@ -19,10 +24,61 @@ type Props = {
   /** The kit this brand starts from, for Reset. */
   defaults: StoryBackground[]
   onChange: (kit: StoryBackground[]) => void
+  /**
+   * Worn Label: the backgrounds follow the NZ season until someone edits them.
+   * `following` is true while no kit of the brand's own is saved.
+   */
+  seasonal?: { following: boolean }
+}
+
+const SEASON_ORDER: NzSeason[] = ["summer", "autumn", "winter", "spring"]
+
+/** The four seasons' grounds side by side, with the current one marked. */
+function SeasonStrip({ following, onFollow }: { following: boolean; onFollow: () => void }) {
+  const now = nzSeason()
+  return (
+    <div className="grid gap-2 border-2 border-mad-black/20 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-neutral-700">
+          {following ? (
+            <>
+              These change with the season. Now: <strong>{NZ_SEASON_LABELS[now]}</strong> ({NZ_SEASON_MONTHS[now]}).
+            </>
+          ) : (
+            <>You've set your own backgrounds, so they stay the same all year.</>
+          )}
+        </p>
+        {!following ? (
+          <button
+            type="button"
+            onClick={onFollow}
+            className="border-2 border-mad-black px-2 py-1 text-xs font-semibold hover:bg-mad-black hover:text-mad-white"
+          >
+            Follow the seasons again
+          </button>
+        ) : null}
+      </div>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {SEASON_ORDER.map((season) => (
+          <li key={season} className="grid gap-1">
+            <div className="flex h-6 overflow-hidden rounded-sm" aria-hidden>
+              {WLS_SEASONAL_KITS[season].map((bg) => (
+                <span key={bg.id} className="flex-1" style={{ background: bg.color }} title={bg.name} />
+              ))}
+            </div>
+            <span className={cn("text-[11px] uppercase tracking-widest", season === now ? "font-bold" : "text-neutral-500")}>
+              {NZ_SEASON_LABELS[season]}
+              {season === now ? " · now" : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 /** Five named Story backgrounds, each with its text colour and the items it suits. */
-export function StoryKitField({ kit, defaults, onChange }: Props) {
+export function StoryKitField({ kit, defaults, onChange, seasonal }: Props) {
   function update(index: number, patch: Partial<StoryBackground>) {
     onChange(kit.map((row, i) => (i === index ? { ...row, ...patch } : row)))
   }
@@ -65,14 +121,16 @@ export function StoryKitField({ kit, defaults, onChange }: Props) {
         </div>
         <button
           type="button"
-          onClick={() => onChange(defaults)}
-          title="Reset to the starting kit"
+          onClick={() => onChange(seasonal ? [] : defaults)}
+          title={seasonal ? "Reset: follow the seasons" : "Reset to the starting kit"}
           aria-label="Reset Story backgrounds to the starting kit"
           className="flex size-8 items-center justify-center border-2 border-mad-black hover:bg-mad-black hover:text-mad-white"
         >
           <RotateCcw className="size-3.5" aria-hidden />
         </button>
       </div>
+
+      {seasonal ? <SeasonStrip following={seasonal.following} onFollow={() => onChange([])} /> : null}
 
       <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {kit.map((row, index) => {

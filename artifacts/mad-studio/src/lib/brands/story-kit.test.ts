@@ -9,6 +9,8 @@ import {
   readableTextOn,
   resolveStoryKit,
   WLS_STORY_KIT,
+  WLS_SEASONAL_KITS,
+  nzSeason,
 } from "./story-kit.ts"
 
 const pick = (text: string, previousId?: string, colour?: { r: number; g: number; b: number }) =>
@@ -115,4 +117,33 @@ test("a set with nothing matched goes on the darkest background", () => {
 
 test("a pastel pink photo reads as bright, so it goes on a dark ground", () => {
   assert.deepEqual(detectItemTraits({ text: "Top", colour: { r: 245, g: 190, b: 210 } }), ["bright"])
+})
+
+test("Worn Label's backgrounds follow the NZ season", () => {
+  assert.equal(nzSeason(new Date(2026, 11, 18)), "summer")
+  assert.equal(nzSeason(new Date(2027, 1, 28)), "summer")
+  assert.equal(nzSeason(new Date(2027, 2, 1)), "autumn")
+  assert.equal(nzSeason(new Date(2027, 6, 1)), "winter")
+  assert.equal(nzSeason(new Date(2027, 9, 1)), "spring")
+  const summer = resolveStoryKit({ presets: {}, isWornLabel: true, date: new Date(2026, 11, 18) })
+  assert.equal(summer[0].name, "Fluoro Mint")
+  const winter = resolveStoryKit({ presets: {}, isWornLabel: true, date: new Date(2027, 6, 1) })
+  assert.deepEqual(winter, WLS_STORY_KIT)
+})
+
+test("every season keeps the same background ids and readable text", () => {
+  const ids = WLS_STORY_KIT.map((bg) => bg.id).join()
+  for (const [season, kit] of Object.entries(WLS_SEASONAL_KITS)) {
+    assert.equal(kit.map((bg) => bg.id).join(), ids, `${season} ids`)
+    for (const bg of kit) {
+      assert.ok(contrastRatio(bg.color, bg.text_color) >= 3, `${season} ${bg.name} text`)
+      // Winter is the original kit; the new seasons also keep accents readable.
+      if (season !== "winter") assert.ok(contrastRatio(bg.color, bg.accent_color) >= 3, `${season} ${bg.name} accent`)
+    }
+  }
+})
+
+test("a saved kit still wins over the season", () => {
+  const own = [{ id: "x", name: "Mine", color: "#123456", text_color: "#FFFFFF", accent_color: "#FFFFFF", suits: [] }]
+  assert.equal(resolveStoryKit({ presets: { story_kit: own }, isWornLabel: true, date: new Date(2026, 11, 18) })[0].name, "Mine")
 })

@@ -260,6 +260,7 @@ export function VisualPresetCard({ entity, className }: Props) {
       <StoryKitField
         kit={storyKit}
         defaults={startingKit}
+        seasonal={isWornLabel ? { following: (draft.story_kit ?? []).length === 0 } : undefined}
         onChange={(story_kit) =>
           setDraft((current) => ({ ...current, story_kit }))
         }

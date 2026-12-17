@@ -69,6 +69,174 @@ export const WLS_STORY_KIT: StoryBackground[] = [
   },
 ]
 
+/** New Zealand seasons: summer Dec–Feb, autumn Mar–May, winter Jun–Aug, spring Sep–Nov. */
+export type NzSeason = "summer" | "autumn" | "winter" | "spring"
+
+export const NZ_SEASON_LABELS: Record<NzSeason, string> = {
+  summer: "Summer",
+  autumn: "Autumn",
+  winter: "Winter",
+  spring: "Spring",
+}
+
+/** Months each season runs, for "until the end of February" style notes. */
+export const NZ_SEASON_MONTHS: Record<NzSeason, string> = {
+  summer: "December to February",
+  autumn: "March to May",
+  winter: "June to August",
+  spring: "September to November",
+}
+
+/** The NZ season for a date (local calendar month). */
+export function nzSeason(date: Date = new Date()): NzSeason {
+  const month = date.getMonth() // 0 = Jan
+  if (month === 11 || month <= 1) return "summer"
+  if (month <= 4) return "autumn"
+  if (month <= 7) return "winter"
+  return "spring"
+}
+
+/**
+ * Worn Label's Story backgrounds for each season. Every season keeps the same
+ * five ids (deep_green, charcoal, vintage_beige, faded_olive, worn_taupe) so
+ * presets and saved drafts that name a background land on the season's
+ * matching one. Fonts and layout never change; only the colours do.
+ */
+export const WLS_SEASONAL_KITS: Record<NzSeason, StoryBackground[]> = {
+  summer: [
+    {
+      id: "deep_green",
+      name: "Fluoro Mint",
+      color: "#A9F7C9",
+      text_color: "#252525",
+      accent_color: "#C2366A",
+      suits: ["black", "dark_denim", "cream", "white"],
+    },
+    {
+      id: "charcoal",
+      name: "Summer Sky",
+      color: "#CFE4F2",
+      text_color: "#252525",
+      accent_color: "#1F6FA8",
+      suits: ["white", "cream", "tan_leather", "sneakers"],
+    },
+    {
+      id: "vintage_beige",
+      name: "Sand",
+      color: "#F2E6D3",
+      text_color: "#252525",
+      accent_color: "#B4533A",
+      suits: ["black", "dark_denim", "bright", "print"],
+    },
+    {
+      id: "faded_olive",
+      name: "Shell Pink",
+      color: "#F6D4CC",
+      text_color: "#252525",
+      accent_color: "#2C7A63",
+      suits: ["white", "washed_denim", "accessories"],
+    },
+    {
+      id: "worn_taupe",
+      name: "Butter",
+      color: "#F7ECB5",
+      text_color: "#252525",
+      accent_color: "#B4533A",
+      suits: ["earthy", "black", "print"],
+    },
+  ],
+  autumn: [
+    {
+      id: "deep_green",
+      name: "Forest",
+      color: "#2F4A3A",
+      text_color: "#F1EADB",
+      accent_color: "#E2B66B",
+      suits: ["cream", "tan_leather", "washed_denim"],
+    },
+    {
+      id: "charcoal",
+      name: "Espresso",
+      color: "#3A2A22",
+      text_color: "#F1EADB",
+      accent_color: "#D9A066",
+      suits: ["cream", "white", "bright", "sneakers"],
+    },
+    {
+      id: "vintage_beige",
+      name: "Oat",
+      color: "#E3D3B8",
+      text_color: "#252525",
+      accent_color: "#9A4A2A",
+      suits: ["dark_denim", "black", "print"],
+    },
+    {
+      id: "faded_olive",
+      name: "Rust",
+      color: "#B5603A",
+      text_color: "#F1EADB",
+      accent_color: "#F4D9A8",
+      suits: ["cream", "black", "washed_denim"],
+    },
+    {
+      id: "worn_taupe",
+      name: "Mustard",
+      color: "#D4A63C",
+      text_color: "#252525",
+      accent_color: "#3A2A22",
+      suits: ["earthy", "black", "accessories"],
+    },
+  ],
+  winter: WLS_STORY_KIT,
+  spring: [
+    {
+      id: "deep_green",
+      name: "Sage",
+      color: "#C9D8C0",
+      text_color: "#252525",
+      accent_color: "#5B6E3F",
+      suits: ["cream", "white", "dark_denim"],
+    },
+    {
+      id: "charcoal",
+      name: "Lilac",
+      color: "#DCD2EE",
+      text_color: "#252525",
+      accent_color: "#5E4B8B",
+      suits: ["white", "black", "sneakers"],
+    },
+    {
+      id: "vintage_beige",
+      name: "Cream",
+      color: "#F3EDE1",
+      text_color: "#252525",
+      accent_color: "#6E7F4E",
+      suits: ["black", "dark_denim", "bright", "print"],
+    },
+    {
+      id: "faded_olive",
+      name: "Blush",
+      color: "#F1D6D6",
+      text_color: "#252525",
+      accent_color: "#8B3A55",
+      suits: ["white", "washed_denim", "accessories"],
+    },
+    {
+      id: "worn_taupe",
+      name: "Pale Sky",
+      color: "#D6E6EE",
+      text_color: "#252525",
+      accent_color: "#2E5E7A",
+      suits: ["earthy", "tan_leather", "print"],
+    },
+  ],
+}
+
+/** Worn Label's Story backgrounds for the season `date` falls in. */
+export function wlsKitFor(date: Date = new Date()): StoryBackground[] {
+  return WLS_SEASONAL_KITS[nzSeason(date)]
+}
+
 export const STORY_KIT_LIGHT_TEXT = "#F1EADB"
 export const STORY_KIT_DARK_TEXT = "#252525"
 
@@ -127,17 +295,20 @@ function cleanBackground(row: StoryBackground, index: number): StoryBackground |
 
 /**
  * The brand's Story backgrounds: the saved kit when there is one, Worn Label's
- * five for Worn Label, otherwise one ground built from the brand colours.
+ * five for the current NZ season for Worn Label, otherwise one ground built
+ * from the brand colours.
  */
 export function resolveStoryKit(input: {
   presets: Pick<VisualPresets, "story_kit" | "canvas_color" | "text_color" | "accent_color">
   isWornLabel: boolean
+  /** The day the kit is for (defaults to today); picks Worn Label's season. */
+  date?: Date
 }): StoryBackground[] {
   const saved = (input.presets.story_kit ?? [])
     .map(cleanBackground)
     .filter((row): row is StoryBackground => row != null)
   if (saved.length > 0) return saved
-  if (input.isWornLabel) return WLS_STORY_KIT
+  if (input.isWornLabel) return wlsKitFor(input.date)
   const color = toHex6(input.presets.canvas_color) ?? STORY_KIT_DARK_TEXT
   const text = toHex6(input.presets.text_color) ?? readableTextOn(color)
   return [
