@@ -4,7 +4,7 @@
  * `text` is the word colour that reads best on the image and `shade` the
  * starting wash (0-80) that keeps the words readable.
  */
-export type BackgroundSet = "retro_surf" | "golden_hour" | "festival"
+export type BackgroundSet = "naturals" | "retro_surf" | "golden_hour" | "festival"
 
 export type LibraryBackground = {
   id: string
@@ -17,6 +17,7 @@ export type LibraryBackground = {
 }
 
 export const BACKGROUND_SET_LABELS: Record<BackgroundSet, string> = {
+  naturals: "Naturals",
   retro_surf: "Retro surf",
   golden_hour: "Golden hour",
   festival: "Festival",
@@ -29,6 +30,12 @@ function bg(id: string, name: string, set: BackgroundSet, text: "light" | "dark"
 }
 
 export const BACKGROUND_LIBRARY: LibraryBackground[] = [
+  bg("natural-sand-ripples", "Sand ripples", "naturals", "dark", 15),
+  bg("natural-mint-palm", "Mint wall, palm shadow", "naturals", "dark", 5),
+  bg("natural-desert-zebra", "Desert zebra", "naturals", "dark", 30),
+  bg("natural-cabana-stripes", "Cabana stripes", "naturals", "dark", 45),
+  bg("natural-resort-towel", "Resort towel", "naturals", "dark", 0),
+  bg("natural-rattan", "Rattan", "naturals", "dark", 40),
   bg("surf-towel-stripes", "Towel stripes", "retro_surf", "dark", 45),
   bg("surf-wave-lines", "Wave lines", "retro_surf", "dark", 25),
   bg("surf-sunset-arcs", "Sunset arcs", "retro_surf", "dark", 0),

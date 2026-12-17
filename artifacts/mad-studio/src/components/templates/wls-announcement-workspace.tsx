@@ -688,7 +688,7 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
             {libraryOpen ? (
               <>
                 <div className="flex flex-wrap gap-1" role="group" aria-label="Background set">
-                  {(["all", "retro_surf", "golden_hour", "festival"] as const).map((set) => (
+                  {(["all", "naturals", "retro_surf", "golden_hour", "festival"] as const).map((set) => (
                     <button
                       key={set}
                       type="button"
