@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react"
 
 import type { Announcement } from "@/components/templates/announcement-slides"
+import { DetailsTable } from "@/components/templates/details-table"
 import { KIT_DISPLAY } from "@/components/templates/kit-type"
 import type { StoryBackground } from "@/lib/brands/story-kit"
 
@@ -228,7 +229,9 @@ export function EditorialAnnouncement({
 
         {accentKind === "brush" ? <Brush color={accent} /> : null}
 
-        {details.length > 0 ? (
+        {details.length > 0 && announcement.detailsLayout === "table" ? (
+          <DetailsTable lines={details.slice(0, 4)} ink={ink} accent={accent} story={story} width={story ? "80cqw" : "72cqw"} />
+        ) : details.length > 0 ? (
           <div
             style={{
               display: "grid",
