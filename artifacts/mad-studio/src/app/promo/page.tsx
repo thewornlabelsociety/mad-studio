@@ -8,7 +8,7 @@ import {
 import { CalendarTabs } from "@/components/layout/calendar-tabs"
 import { StudioAppShell } from "@/components/layout/studio-app-shell"
 import { DotSpecialPanel } from "@/components/templates/dot-special"
-import { WLS_STORY_KIT } from "@/lib/brands/story-kit"
+import { wlsKitFor } from "@/lib/brands/story-kit"
 import { resolveEntityType } from "@/lib/social-creative/resolve-entity-type"
 import { createClient } from "@/lib/supabase/client"
 import { ENTITY_COOKIE } from "@/lib/types"
@@ -82,7 +82,7 @@ export default async function PromoPage({ searchParams }: PromoPageProps) {
         {entityType === "WORN_LABEL" ? (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
             <div className="mx-auto max-w-6xl">
-              <DotSpecialPanel entityId={activeSummary.id} entityName={activeSummary.name} kit={WLS_STORY_KIT} />
+              <DotSpecialPanel entityId={activeSummary.id} entityName={activeSummary.name} kit={wlsKitFor()} />
             </div>
           </div>
         ) : (
