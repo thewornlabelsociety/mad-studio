@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowRight, Check, Globe, ImagePlus, Loader2, Plus, Share2, X } from "lucide-react"
+import { ArrowRight, Check, Globe, ImagePlus, Loader2, Palette, Plus, Share2, Sparkles, Undo2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { useSlidesOut } from "@/components/planner/day-draft-target"
@@ -13,7 +13,7 @@ import {
   type Announcement,
 } from "@/components/templates/announcement-slides"
 import { Button } from "@/components/ui/button"
-import { resolveStoryKit } from "@/lib/brands/story-kit"
+import { readableTextOn, resolveStoryKit } from "@/lib/brands/story-kit"
 import { resolveVisualPresets } from "@/lib/brands/visual-presets"
 import type { VisualPresets } from "@/lib/entities/dna-schema"
 import { ANNOUNCEMENT_PREFILL_KEY } from "@/components/campaigns/campaign-planner"
@@ -23,6 +23,7 @@ import { uploadRenderedPng } from "@/lib/studio/final-artwork"
 import { proxiedPhotoUrl, shrinkPhoto, uploadPhoto } from "@/lib/templates/upload-photo"
 import { bakeStoryPng, onTouchDevice, shareOrDownloadStory, shareStoryFiles } from "@/lib/templates/use-kit-stories"
 import { cn } from "@/lib/utils"
+import { requestAnnouncementDesign, type DesignedCard } from "@/lib/templates/announcement-design-client"
 
 type Props = {
   entityId: string
@@ -52,6 +53,18 @@ const PRESETS: Preset[] = [
     label: "New drop",
     background: "deep_green",
     value: { tag: "New in", kicker: "Saturday 10am", headline: "Fresh drop on the racks", details: ["Over 40 new pieces", "First in, best dressed", ""] },
+  },
+  {
+    id: "hours",
+    label: "Holiday hours",
+    background: "vintage_beige",
+    value: {
+      tag: "Hours",
+      kicker: "Summer",
+      headline: "Holiday hours",
+      details: ["25–28 Dec | Closed", "29–31 Dec | Open", "1–11 Jan | Closed", "Tue 12 Jan | Back"],
+      detailsLayout: "table",
+    },
   },
   {
     id: "closed",
@@ -198,6 +211,28 @@ function cardForMoment(): CardDraft | null {
   }
 }
 
+/** A card from Describe your post: its own colours, every word editable. */
+function fromDesign(card: DesignedCard): CardDraft {
+  return {
+    id: newCardId(),
+    value: {
+      ...BLANK,
+      style: card.style,
+      tag: card.tag,
+      kicker: card.kicker,
+      headline: card.headline,
+      script: card.script,
+      headlineFont: card.headlineFont,
+      accent: card.accent,
+      align: card.align,
+      details: padDetails(card.details),
+      detailsLayout: card.detailsLayout,
+      custom: { color: card.background, text: card.text, accent: card.accent_color },
+    },
+    backgroundId: null,
+  }
+}
+
 /** The headline as one line, for captions and file names. */
 function oneLine(text: string): string {
   return text.split(/\n/).map((part) => part.trim()).filter(Boolean).join(" ")
@@ -275,6 +310,12 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
   const editorial = value.style === "editorial"
   const presets = editorial ? EDITORIAL_PRESETS : PRESETS
   const [linkSpace, setLinkSpace] = useState(true)
+  const [brief, setBrief] = useState("")
+  const [briefCards, setBriefCards] = useState(1)
+  const [designing, setDesigning] = useState(false)
+  const [beforeDesign, setBeforeDesign] = useState<CardDraft[] | null>(null)
+  /** The caption Describe your post wrote; used when the cards go to Studio. */
+  const [aiCaption, setAiCaption] = useState<string | null>(null)
   const [busy, setBusy] = useState<"story" | "studio" | "website" | null>(null)
   const [siteLink, setSiteLink] = useState("")
   const [siteUntil, setSiteUntil] = useState(() => {
@@ -318,6 +359,45 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
     const next = cards.filter((card) => card.id !== id)
     setCards(next)
     if (id === active.id) setActiveId(next[Math.max(0, index - 1)].id)
+  }
+
+  /** Your own background colour; the words switch to whichever of cream or charcoal reads. */
+  function setOwnColour(color: string) {
+    setValue((current) => {
+      const text = readableTextOn(color)
+      return { ...current, photo: undefined, photoShade: undefined, photoText: undefined, custom: { color, text, accent: current.custom?.accent ?? text } }
+    })
+  }
+
+  async function designFromBrief() {
+    if (brief.trim().length < 3) {
+      toast.error("Describe the post first: the look, the vibe and what it's about.")
+      return
+    }
+    setDesigning(true)
+    try {
+      const design = await requestAnnouncementDesign({ entityId, brief: brief.trim(), cards: briefCards, kit })
+      const next = design.cards.map(fromDesign).slice(0, MAX_CARDS)
+      if (next.length === 0) throw new Error("No cards came back. Try describing it another way.")
+      setBeforeDesign(cards)
+      setCards(next)
+      setActiveId(next[0].id)
+      const tags = design.hashtags.map((tag) => `#${tag}`).join(" ")
+      setAiCaption([design.caption, tags].filter(Boolean).join("\n\n"))
+      toast.success(next.length === 1 ? "Your card is ready to edit." : `${next.length} cards ready to edit.`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't design the post just now. Try again.")
+    } finally {
+      setDesigning(false)
+    }
+  }
+
+  function undoDesign() {
+    if (!beforeDesign) return
+    setCards(beforeDesign)
+    setActiveId(beforeDesign[0].id)
+    setBeforeDesign(null)
+    setAiCaption(null)
   }
 
   function set<K extends keyof Announcement>(key: K, next: Announcement[K]) {
@@ -376,7 +456,7 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
       // The caption follows the first card; more cards make a carousel.
       const first = readyCards[0].value
       const lines = first.details.map((line) => line.trim()).filter(Boolean)
-      const caption = [
+      const caption = aiCaption?.trim() || [
         [oneLine(first.kicker), oneLine(first.headline), first.script?.trim()].filter(Boolean).join(" "),
         "",
         ...lines,
@@ -448,21 +528,39 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
               onClick={() => {
                 setBackgroundId(bg.id)
                 if (value.photo) removePhoto()
+                if (value.custom) set("custom", undefined)
               }}
               title={bg.name}
               aria-label={`Use ${bg.name}`}
-              aria-pressed={!value.photo && bg.id === background.id}
+              aria-pressed={!value.photo && !value.custom && bg.id === background.id}
               className={cn(
                 "relative size-8 rounded-full border border-black/15",
-                !value.photo && bg.id === background.id && "ring-2 ring-mad-black ring-offset-2"
+                !value.photo && !value.custom && bg.id === background.id && "ring-2 ring-mad-black ring-offset-2"
               )}
               style={{ background: bg.color }}
             >
-              {!value.photo && bg.id === background.id ? (
+              {!value.photo && !value.custom && bg.id === background.id ? (
                 <Check className="absolute inset-0 m-auto size-3.5" style={{ color: bg.text_color }} aria-hidden />
               ) : null}
             </button>
           ))}
+          <label
+            title="Your own colour"
+            aria-label="Pick your own background colour"
+            className={cn(
+              "relative flex size-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-mad-black/50 bg-white hover:border-mad-black",
+              value.custom && !value.photo && "border-solid ring-2 ring-mad-black ring-offset-2"
+            )}
+            style={value.custom && !value.photo ? { background: value.custom.color } : undefined}
+          >
+            {value.custom && !value.photo ? null : <Palette className="size-3.5" aria-hidden />}
+            <input
+              type="color"
+              className="absolute inset-0 cursor-pointer opacity-0"
+              value={value.custom?.color ?? background.color}
+              onChange={(e) => setOwnColour(e.target.value.toUpperCase())}
+            />
+          </label>
           <label
             title={value.photo ? "Change the photo behind the words" : "Photo behind the words"}
             aria-label={value.photo ? "Change the photo behind the words" : "Add a photo behind the words"}
@@ -486,6 +584,101 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
         <section aria-labelledby="announce-words" className="grid content-start gap-3">
+          <div className="grid gap-2 border-2 border-mad-black bg-white p-2.5">
+            <label htmlFor="announce-brief" className="flex items-center gap-1.5 font-typewriter text-xs uppercase tracking-widest">
+              <Sparkles className="size-3.5" aria-hidden /> Describe your post
+            </label>
+            <textarea
+              id="announce-brief"
+              rows={4}
+              maxLength={1200}
+              className="w-full resize-y border-2 border-mad-black/40 bg-white px-2 py-1.5 text-sm focus:border-mad-black"
+              placeholder="The look, the vibe and what it's about. e.g. Beachy summer holiday hours in fluoro mint and shell pink, relaxed and fun. Closed 25 to 28 Dec, back 29 Dec. Online always open."
+              value={brief}
+              onChange={(e) => setBrief(e.target.value)}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-mad-black/70">Cards</span>
+              <div className="flex" role="group" aria-label="How many cards">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={briefCards === n}
+                    onClick={() => setBriefCards(n)}
+                    className={cn(
+                      "size-8 border border-mad-black/40 text-xs -ml-px first:ml-0",
+                      briefCards === n ? "bg-mad-black text-mad-white" : "bg-white hover:bg-mad-lime/40"
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <Button type="button" size="sm" className="ml-auto" onClick={() => void designFromBrief()} disabled={designing}>
+                {designing ? <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden /> : <Sparkles className="mr-1.5 size-3.5" aria-hidden />}
+                {designing ? "Designing" : "Create with AI"}
+              </Button>
+            </div>
+            <p className="text-[11px] text-mad-black/60">
+              Replaces the cards below. Every word and colour stays editable.
+              {beforeDesign ? (
+                <button type="button" onClick={undoDesign} className="ml-2 inline-flex items-center gap-1 underline">
+                  <Undo2 className="size-3" aria-hidden /> Undo
+                </button>
+              ) : null}
+            </p>
+            {aiCaption != null ? (
+              <label className="grid gap-1 text-xs">
+                <span className="flex items-center justify-between font-typewriter uppercase tracking-widest">
+                  Caption for Studio
+                  <button type="button" onClick={() => setAiCaption(null)} className="normal-case tracking-normal underline">
+                    Don&apos;t use
+                  </button>
+                </span>
+                <textarea
+                  id="announce-ai-caption"
+                  rows={4}
+                  className="w-full resize-y border-2 border-mad-black/40 bg-white px-2 py-1.5 text-sm"
+                  value={aiCaption}
+                  onChange={(e) => setAiCaption(e.target.value)}
+                />
+              </label>
+            ) : null}
+          </div>
+
+          {value.custom && !value.photo ? (
+            <div className="grid gap-2 border-2 border-mad-black bg-white p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-typewriter text-xs uppercase tracking-widest">Your colours</span>
+                <button type="button" onClick={() => set("custom", undefined)} className="text-xs underline">
+                  Back to brand colours
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  ["color", "Background"],
+                  ["text", "Words"],
+                  ["accent", "Accent"],
+                ] as const).map(([key, label]) => (
+                  <label key={key} className="grid gap-1 text-xs">
+                    <span>{label}</span>
+                    <input
+                      id={`announce-own-${key}`}
+                      type="color"
+                      className="h-9 w-full cursor-pointer border-2 border-mad-black bg-white"
+                      value={value.custom?.[key] ?? "#FFFFFF"}
+                      onChange={(e) => {
+                        const next = e.target.value.toUpperCase()
+                        setValue((current) => (current.custom ? { ...current, custom: { ...current.custom, [key]: next } } : current))
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div className="flex border-2 border-mad-black" role="group" aria-label="Style">
             {(["editorial", "kit"] as const).map((style) => (
               <button
@@ -524,13 +717,14 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
             ))}
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                const own = value.custom
                 startFrom(
                   editorial
-                    ? { ...EDITORIAL_PRESETS[0].value, kicker: "", headline: "", script: "", details: padDetails([]) }
-                    : BLANK
+                    ? { ...EDITORIAL_PRESETS[0].value, kicker: "", headline: "", script: "", details: padDetails([]), custom: own }
+                    : { ...BLANK, custom: own }
                 )
-              }
+              }}
               className="border border-dashed border-mad-black/40 px-2.5 py-1 text-xs text-mad-black/70 hover:border-mad-black"
             >
               Blank
@@ -642,9 +836,18 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
               </label>
             </>
           ) : null}
+          <Choice
+            label="Details as"
+            value={value.detailsLayout ?? "lines"}
+            options={[["lines", "Lines"], ["table", "Table"]]}
+            onChange={(next) => set("detailsLayout", next)}
+          />
           <fieldset className="grid gap-1.5 text-xs">
             <legend className="mb-1 font-typewriter uppercase tracking-widest">Details</legend>
-            {value.details.slice(0, editorial ? 4 : 3).map((line, index) => (
+            {value.detailsLayout === "table" ? (
+              <p className="text-[11px] text-mad-black/60">One row each, with a bar between the columns: 25–28 Dec | Closed</p>
+            ) : null}
+            {value.details.slice(0, editorial || value.detailsLayout === "table" ? 4 : 3).map((line, index) => (
               <input
                 key={index}
                 id={`announce-detail-${index}`}

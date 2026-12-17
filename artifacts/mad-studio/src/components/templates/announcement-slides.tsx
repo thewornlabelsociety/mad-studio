@@ -1,5 +1,6 @@
 import { forwardRef, type CSSProperties } from "react"
 
+import { DetailsTable } from "@/components/templates/details-table"
 import { EditorialAnnouncement, type EditorialAccent } from "@/components/templates/editorial-announcement"
 import { KIT_DISPLAY_SCALE, kitCaps as caps, kitFrame as frame, KitWordmark as Wordmark } from "@/components/templates/kit-type"
 import type { StoryBackground } from "@/lib/brands/story-kit"
@@ -25,11 +26,18 @@ export type Announcement = {
   /** How much to darken (light words) or lighten (dark words) the photo, 0-80. */
   photoShade?: number
   photoText?: "light" | "dark"
+  /** "table": each detail line is "label | value" in two columns (hours, dates, prices). */
+  detailsLayout?: "lines" | "table"
+  /** Your own colours instead of a kit background (from Blank or Describe your post). */
+  custom?: { color: string; text: string; accent: string }
 }
 
 /** With a photo, the words switch to white (or near black) so they read on it. */
 function groundFor(background: StoryBackground, announcement: Announcement): StoryBackground {
-  if (!announcement.photo) return background
+  if (!announcement.photo) {
+    const own = announcement.custom
+    return own ? { ...background, color: own.color, text_color: own.text, accent_color: own.accent } : background
+  }
   return announcement.photoText === "dark"
     ? { ...background, color: "#F4F1EA", text_color: "#1A1A1A", accent_color: "#1A1A1A" }
     : { ...background, color: "#2A2A2A", text_color: "#FFFFFF", accent_color: "#F1EADB" }
@@ -129,7 +137,9 @@ function AnnouncementLayout({ background, brandName, announcement, linkSpace, st
         >
           {headline || "Your headline"}
         </p>
-        {lines.length > 0 ? (
+        {lines.length > 0 && announcement.detailsLayout === "table" ? (
+          <DetailsTable lines={lines.slice(0, 4)} ink={background.text_color} accent={background.accent_color} story={story} />
+        ) : lines.length > 0 ? (
           <div
             style={{
               borderTop: `0.3cqw solid ${background.text_color}`,
