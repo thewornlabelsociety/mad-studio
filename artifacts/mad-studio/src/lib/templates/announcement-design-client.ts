@@ -15,6 +15,8 @@ export type DesignedCard = {
   accent: "none" | "brush" | "oval" | "arrow"
   align: "center" | "left"
   background: string
+  /** A background library id, or "none". */
+  backdrop: string
   text: string
   accent_color: string
 }
@@ -31,6 +33,7 @@ export async function requestAnnouncementDesign(input: {
   brief: string
   cards: number
   kit: StoryBackground[]
+  backdrops?: Array<{ id: string; name: string; mood: string }>
 }): Promise<AnnouncementDesign> {
   let response: Response
   try {
@@ -42,6 +45,7 @@ export async function requestAnnouncementDesign(input: {
         entityId: input.entityId,
         brief: input.brief,
         cards: input.cards,
+        backdrops: input.backdrops ?? [],
         kit: input.kit.map(({ id, name, color, text_color, accent_color }) => ({ id, name, color, text_color, accent_color })),
       }),
     })

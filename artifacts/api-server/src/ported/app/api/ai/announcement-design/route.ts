@@ -25,6 +25,8 @@ const bodySchema = z.object({
   brief: z.string().trim().min(3).max(1200),
   /** How many cards (1 = a single post, 2+ = a carousel). */
   cards: z.number().int().min(1).max(6),
+  /** Ready-made photo backgrounds the card can sit on (id and a short description). */
+  backdrops: z.array(z.object({ id: z.string().max(60), name: z.string().max(60), mood: z.string().max(40) })).max(40).default([]),
   /** The brand's current Story backgrounds (this season's), for colour ideas. */
   kit: z.array(groundSchema).max(8).default([]),
 })
@@ -41,6 +43,8 @@ const cardSchema = z.object({
   accent: z.enum(["none", "brush", "oval", "arrow"]),
   align: z.enum(["center", "left"]),
   background: z.string().regex(HEX),
+  /** A ready-made photo background id from the list, or "none" for plain colour. */
+  backdrop: z.string().max(60),
   text: z.string().regex(HEX),
   accent_color: z.string().regex(HEX),
 })
@@ -112,7 +116,8 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return HttpResponse.json({ error: "Describe the post in a few words first." }, { status: 400 })
     }
-    const { entityId, brief, cards: count, kit } = parsed.data
+    const { entityId, brief, cards: count, kit, backdrops } = parsed.data
+    const backdropIds = new Set(backdrops.map((row) => row.id))
 
     const { data: canEdit, error: accessError } = await supabase.rpc("has_entity_access", {
       ent_id: entityId,
@@ -155,6 +160,9 @@ export async function POST(request: Request) {
         "- background, text and accent_color as #RRGGBB hex. Text must be clearly readable on the background.",
         "  Follow the colours the brief asks for. If it doesn't name colours, start from the brand's current backgrounds:",
         kitLines,
+        backdrops.length
+          ? `- backdrop: optionally put a ready-made photo background behind the words, by id, when it suits the brief (or "none" for plain colour). Use at most one per card and vary them across a carousel. Choices:\n${backdrops.map((row) => `  ${row.id}: ${row.name} (${row.mood})`).join("\n")}`
+          : "- backdrop: always \"none\".",
         "Copy rules:",
         "- headline: 1 to 5 words, may use \\n for line breaks (max 3 lines).",
         "- kicker: a short line above the headline, or empty. tag: one short word for the corner (e.g. News, Sale, Event), or empty.",
@@ -195,6 +203,7 @@ export async function POST(request: Request) {
           headline: clean(card.headline) || "Your headline",
           script: clean(card.script),
           details: card.details.map(clean).filter(Boolean).slice(0, 4),
+          backdrop: backdropIds.has(card.backdrop) ? card.backdrop : "none",
         })
       ),
       caption: clean(object.caption),
