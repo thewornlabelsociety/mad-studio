@@ -18,6 +18,7 @@ import {
   Share2,
   Sparkles,
   Wand2,
+  X,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -97,6 +98,9 @@ export function WlsDailyStoryWorkspace({
 
   const {
     kit,
+    fullKit,
+    offColours,
+    toggleSetColour,
     eligible,
     excludedCount,
     loading,
@@ -403,6 +407,42 @@ export function WlsDailyStoryWorkspace({
         </section>
 
         <section className="flex flex-col gap-5" aria-label="Edit this Story">
+          <div className="grid gap-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-typewriter text-xs uppercase tracking-widest">Colours in this set</h2>
+              <span className="text-[11px] text-mad-black/55">
+                {offColours.length > 0 ? `${kit.length} of ${fullKit.length} on` : "Tap a colour to leave it out"}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Colours the set can use">
+              {fullKit.map((bg) => {
+                const on = !offColours.includes(bg.id)
+                return (
+                  <button
+                    key={bg.id}
+                    type="button"
+                    onClick={() => toggleSetColour(bg.id)}
+                    aria-pressed={on}
+                    title={on ? `${bg.name}: on` : `${bg.name}: left out`}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 text-xs transition",
+                      on ? "border-mad-black/40 bg-white" : "border-dashed border-mad-black/30 bg-transparent text-mad-black/45"
+                    )}
+                  >
+                    <span
+                      className={cn("relative size-5 rounded-full border border-black/15", !on && "opacity-35")}
+                      style={{ background: bg.color }}
+                      aria-hidden
+                    >
+                      {!on ? <X className="absolute inset-0 m-auto size-3 text-mad-black" /> : null}
+                    </span>
+                    {bg.name}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
           <div className="grid gap-2">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="font-typewriter text-xs uppercase tracking-widest">Background</h2>
