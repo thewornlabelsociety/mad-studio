@@ -87,6 +87,17 @@ export const NZ_SEASON_MONTHS: Record<NzSeason, string> = {
   spring: "September to November",
 }
 
+/** The brand kit's seasonal vibe: "auto" follows the calendar, a season holds that look. */
+export type SeasonMode = "auto" | NzSeason
+
+export const SEASON_MODES: SeasonMode[] = ["auto", "summer", "autumn", "winter", "spring"]
+
+/** The season a brand is showing: the one it holds, or the calendar's when on auto. */
+export function activeSeason(mode?: string | null, date: Date = new Date()): NzSeason {
+  if (mode === "summer" || mode === "autumn" || mode === "winter" || mode === "spring") return mode
+  return nzSeason(date)
+}
+
 /** The NZ season for a date (local calendar month). */
 export function nzSeason(date: Date = new Date()): NzSeason {
   const month = date.getMonth() // 0 = Jan
@@ -233,8 +244,8 @@ export const WLS_SEASONAL_KITS: Record<NzSeason, StoryBackground[]> = {
 }
 
 /** Worn Label's Story backgrounds for the season `date` falls in. */
-export function wlsKitFor(date: Date = new Date()): StoryBackground[] {
-  return WLS_SEASONAL_KITS[nzSeason(date)]
+export function wlsKitFor(date: Date = new Date(), mode?: string | null): StoryBackground[] {
+  return WLS_SEASONAL_KITS[activeSeason(mode, date)]
 }
 
 export const STORY_KIT_LIGHT_TEXT = "#F1EADB"
@@ -299,7 +310,9 @@ function cleanBackground(row: StoryBackground, index: number): StoryBackground |
  * from the brand colours.
  */
 export function resolveStoryKit(input: {
-  presets: Pick<VisualPresets, "story_kit" | "canvas_color" | "text_color" | "accent_color">
+  presets: Pick<VisualPresets, "story_kit" | "canvas_color" | "text_color" | "accent_color"> & {
+    season_mode?: string | null
+  }
   isWornLabel: boolean
   /** The day the kit is for (defaults to today); picks Worn Label's season. */
   date?: Date
@@ -308,7 +321,7 @@ export function resolveStoryKit(input: {
     .map(cleanBackground)
     .filter((row): row is StoryBackground => row != null)
   if (saved.length > 0) return saved
-  if (input.isWornLabel) return wlsKitFor(input.date)
+  if (input.isWornLabel) return wlsKitFor(input.date, input.presets.season_mode)
   const color = toHex6(input.presets.canvas_color) ?? STORY_KIT_DARK_TEXT
   const text = toHex6(input.presets.text_color) ?? readableTextOn(color)
   return [

@@ -4,6 +4,8 @@
  * `text` is the word colour that reads best on the image and `shade` the
  * starting wash (0-80) that keeps the words readable.
  */
+import type { NzSeason } from "./story-kit"
+
 export type BackgroundSet = "naturals" | "retro_surf" | "golden_hour" | "festival"
 
 export type LibraryBackground = {
@@ -53,6 +55,28 @@ export const BACKGROUND_LIBRARY: LibraryBackground[] = [
   bg("festival-sequins", "Sequins", "festival", "light", 35),
   bg("festival-shibori", "Shibori", "festival", "dark", 35),
 ]
+
+/**
+ * The background sets each season brings, in the order they're offered.
+ * Winter goes back to the plain deep-green kit, so it has none.
+ */
+export const SEASON_BACKGROUND_SETS: Record<NzSeason, BackgroundSet[]> = {
+  summer: ["naturals", "retro_surf", "golden_hour", "festival"],
+  autumn: ["naturals"],
+  winter: [],
+  spring: ["naturals"],
+}
+
+/** The library backgrounds a season offers, its first set first. */
+export function seasonLibrary(season: NzSeason): LibraryBackground[] {
+  return SEASON_BACKGROUND_SETS[season].flatMap((set) => BACKGROUND_LIBRARY.filter((row) => row.set === set))
+}
+
+/** The background a new card starts on in this season (summer: sand ripples), or null for plain colour. */
+export function seasonStartingBackground(season: NzSeason): LibraryBackground | null {
+  if (season !== "summer") return null
+  return BACKGROUND_LIBRARY.find((row) => row.id === "natural-sand-ripples") ?? null
+}
 
 /** The library background a card's photo points at, if any. */
 export function libraryBackgroundFor(photo: string | null | undefined): LibraryBackground | null {

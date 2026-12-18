@@ -221,6 +221,7 @@ function withOperatorBrandSettings(
   const storyKit = operator.visual_presets?.story_kit
   // Fonts chosen in the brand kit survive a fresh scrape too.
   const templateFonts = operator.visual_presets?.template_fonts
+  const seasonMode = operator.visual_presets?.season_mode
   return {
     ...identity,
     wants_list: operator.wants_list,
@@ -232,6 +233,7 @@ function withOperatorBrandSettings(
           ...scrapedPresets,
           ...(storyKit ? { story_kit: storyKit } : {}),
           ...(templateFonts ? { template_fonts: templateFonts } : {}),
+          ...(seasonMode ? { season_mode: seasonMode } : {}),
         }
       : operator.visual_presets,
   }
@@ -513,6 +515,7 @@ export async function saveVisualPresets(input: {
     heading_font_id?: string
     template_fonts?: { display?: string; serif?: string; script?: string }
     story_kit?: StoryBackground[]
+    season_mode?: "auto" | "summer" | "autumn" | "winter" | "spring"
   }
 }): Promise<ActionResult<{ brandIdentity: BrandIdentity }>> {
   const auth = await assertCanEdit(input.entityId)
