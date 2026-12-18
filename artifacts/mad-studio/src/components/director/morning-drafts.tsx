@@ -2,17 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { Link } from "wouter"
-import { ArrowRight, CalendarCheck, ChevronDown, ChevronUp, Loader2, RefreshCw, Sparkles, Undo2, Wand2, X } from "lucide-react"
+import { ArrowRight, CalendarCheck, ChevronDown, ChevronUp, Clapperboard, Loader2, RefreshCw, Sparkles, Undo2, Wand2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { directorApi, formatNzTime, GOAL_LABEL, type DirectorDraft, type DraftsResponse } from "@/lib/director/client"
 import { writeDirectorHandoff } from "@/lib/director/studio-handoff"
 import { wlsTemplateHref } from "@/lib/director/template-handoff"
 import { fudiPhotoHref } from "@/lib/director/fudi-photo-handoff"
+import { reelScript } from "@/lib/director/reel-script"
 import { bookDraftInFrame, bookingTimes } from "@/lib/director/approve-all"
 import { cn } from "@/lib/utils"
 
 const TWEAKS = ["Shorter", "More playful", "More Kiwi", "Different pieces", "Stronger hook"]
+
 
 /** Today's posts, drafted each morning by the creative director. */
 export function MorningDrafts({
@@ -63,7 +65,8 @@ export function MorningDrafts({
   const [approving, setApproving] = useState<{ done: number; total: number } | null>(null)
   const oneTap = designedTemplates || photoPosts
   const approveAll = async () => {
-    const queue = (data?.drafts ?? []).filter((d) => d.status === "ready")
+    // Reels are filmed by hand, so they stay for you to copy and film.
+    const queue = (data?.drafts ?? []).filter((d) => d.status === "ready" && d.format !== "reel")
     if (!data || queue.length === 0 || approving) return
     const times = bookingTimes(queue)
     const booked: string[] = []
@@ -209,6 +212,20 @@ function DraftCard({
     }
   }
 
+  const isReel = draft.format === "reel"
+  const copyScript = async () => {
+    setBusy("use")
+    try {
+      await navigator.clipboard.writeText(reelScript(draft))
+      onChange((await directorApi.setStatus(draft.id, "approved")).draft)
+      toast.success("Script copied. Film it on your phone, then post it on TikTok with the caption.")
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't copy the script.")
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const useDraft = async () => {
     setBusy("use")
     try {
@@ -306,7 +323,7 @@ function DraftCard({
 
       <button type="button" onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-1 text-[0.7rem] font-semibold text-neutral-600 hover:text-mad-black">
         {open ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
-        {open ? "Hide slides and caption" : `See ${draft.slides.length} slides and caption`}
+        {open ? (isReel ? "Hide scenes and caption" : "Hide slides and caption") : `See ${draft.slides.length} ${isReel ? "scenes" : "slides"} and caption`}
       </button>
 
       {open ? (
@@ -315,7 +332,7 @@ function DraftCard({
             {draft.slides.map((s, n) => (
               <li key={n}>
                 <span className="font-mono text-neutral-400">{n + 1}.</span> <span className="font-semibold">{s.headline}</span>
-                {s.subhead ? <span className="text-neutral-600"> · {s.subhead}</span> : null}
+                {s.subhead ? <span className="text-neutral-600">{isReel ? " · Film: " : " · "}{s.subhead}</span> : null}
                 {s.item_id && pieces[s.item_id] ? <span className="text-neutral-400"> ({pieces[s.item_id].title})</span> : null}
               </li>
             ))}
@@ -361,11 +378,12 @@ function DraftCard({
       <div className="flex items-center gap-1">
         <button
           type="button"
-          onClick={useDraft}
+          onClick={isReel ? copyScript : useDraft}
           disabled={busy !== null}
           className="inline-flex flex-1 items-center justify-center gap-1 border-2 border-mad-black bg-mad-black px-2 py-1.5 font-typewriter text-[0.7rem] font-bold tracking-wider text-mad-white uppercase disabled:opacity-60"
         >
-          {busy === "use" ? <Loader2 className="size-3 animate-spin" /> : <ArrowRight className="size-3" />} {designedTemplates || photoPosts ? "Make it" : "Use in Studio"}
+          {busy === "use" ? <Loader2 className="size-3 animate-spin" /> : isReel ? <Clapperboard className="size-3" /> : <ArrowRight className="size-3" />}{" "}
+          {isReel ? "Copy script" : designedTemplates || photoPosts ? "Make it" : "Use in Studio"}
         </button>
         <button
           type="button"

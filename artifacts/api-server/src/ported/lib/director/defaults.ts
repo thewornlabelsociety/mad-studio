@@ -51,6 +51,7 @@ const WORN_LABEL: ThemeSeed[] = [
   t({ key: "sale_rack", name: "Sale rack", goal: "sell", about: "Pieces on the $20 rack, refreshed.", format: "story", template_slug: "wls-sale-rack", every_days: 7, preferred_weekdays: [THU] }),
   // Marketplace
   t({ key: "reseller_plan", name: "Reseller plan", goal: "sell", about: "For people who sell regularly: lower commission, more listings, AI that writes listings. Sells the plan, not stock.", every_days: 14, preferred_hour: 19 }),
+  t({ key: "sell_on_wls", name: "Sell on Worn Label", goal: "sell", about: "A short TikTok reel for people with clothes to sell: list free, shipping and payments handled, and grow it into a little business. Speaks to sellers, not buyers.", format: "reel", every_days: 7, preferred_weekdays: [SUN, WED], preferred_hour: 19 }),
   t({ key: "why_sell_wls", name: "Why sell on WLS", goal: "sell", about: "Shipping, payments and protection, handled. Free to list. Sells the marketplace to sellers.", format: "story", every_days: 7, preferred_hour: 20 }),
   t({ key: "seller_spotlight", name: "Seller spotlight", goal: "inspire", about: "One marketplace seller and their best pieces.", every_days: 7, preferred_weekdays: [WED], preferred_hour: 12 }),
   t({ key: "backroom", name: "Backroom for stores", goal: "sell", about: "The back office for vintage and consignment stores, synced to WLS. Sells Backroom to store owners.", every_days: 14 }),
@@ -89,6 +90,13 @@ const GENERIC: ThemeSeed[] = [
   t({ key: "customer_story", name: "Customer story", goal: "talk", about: "A customer, their words, with permission.", every_days: 14 }),
 ]
 
+/**
+ * Themes added after brands were first set up. A brand that already has its
+ * themes gets these once, the next time its themes are read. Turn one off
+ * (rather than delete it) to keep it away.
+ */
+export const ADDED_LATER = new Set(["sell_on_wls"])
+
 export function defaultThemesFor(kind: BrandKind): ThemeSeed[] {
   return kind === "worn_label" ? WORN_LABEL : kind === "fudi" ? FUDI : GENERIC
 }
@@ -101,13 +109,14 @@ export function defaultFactsFor(kind: BrandKind): string[] {
   if (kind === "worn_label") {
     return [
       "Worn Label Society is a preloved retail store in Whangārei and a NZ online marketplace for good labels: designer, vintage and NZ brands, no fast fashion.",
-      "Selling on the marketplace: free to list; 12% commission when it sells, plus postage taken from the sale at the courier's price. Card fees are covered by the commission.",
+      "Selling on the marketplace: free for up to 20 active listings; 12% commission when it sells, plus postage taken from the sale at the courier's price. Card fees are covered by the commission.",
       "Reseller plan: NZ$39 a month incl. GST, 10% commission, 100 active listings, 7-day free trial, cancel any time. Check it is open before inviting sign-ups.",
       "Shipping is handled: when a buyer pays, WLS books a tracked courier and emails the seller the label. Payouts release 3 days after delivery; withdraw from $20.",
       "Backroom by Worn Label is back-office software for consignment and vintage stores (consignors, intake, markdowns, till, payouts, GST) that syncs stock to WLS.",
       "Weekly Dot Specials: certain dot colours are 25% or 50% off in store and online.",
       "Never claim: commission-free or first-month offers, '15% total', verified-only sellers, quality-screened or authenticity-checked items, money-back guarantees, instant alerts.",
       "Say 'found', never 'cheap'. No emojis.",
+      "Never name other marketplaces or apps (Depop, Designer Wardrobe and the like) or claim anything about their fees. Make the case by what Worn Label does.",
     ]
   }
   if (kind === "fudi") {

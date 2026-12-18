@@ -11,7 +11,7 @@ import { recordOrchestratedCall } from "@/lib/ai/metering"
 import { generateObjectWithFallback } from "@/lib/ai/orchestrator"
 
 import { buildBrief, briefToText, engagementScore, type Brief } from "./brief.ts"
-import { brandKindOf, defaultThemesFor, type ThemeFormat, type ThemeGoal } from "./defaults.ts"
+import { ADDED_LATER, brandKindOf, defaultThemesFor, type ThemeFormat, type ThemeGoal } from "./defaults.ts"
 import { dueThemes, nzDateKey, nzLocalToUtc, pickSlots, type ScheduledTheme } from "./schedule.ts"
 
 export type ThemeRow = ScheduledTheme & {
@@ -52,10 +52,25 @@ const THEME_SELECT =
 export async function ensureThemes(supabase: SupabaseClient, entityId: string): Promise<ThemeRow[]> {
   const { data, error } = await supabase.from("content_themes").select(THEME_SELECT).eq("entity_id", entityId).order("sort_order")
   if (error) throw new Error(error.message)
-  if (data && data.length > 0) return data as ThemeRow[]
-
   const { data: entity, error: entityError } = await supabase.from("entities").select("name, industry").eq("id", entityId).single()
   if (entityError || !entity) throw new Error(entityError?.message ?? "Brand not found.")
+
+  if (data && data.length > 0) {
+    // A brand set up before a theme existed gets it once.
+    const have = new Set((data as ThemeRow[]).map((t) => t.key))
+    const nextOrder = Math.max(...(data as ThemeRow[]).map((t) => t.sort_order)) + 1
+    const missing = defaultThemesFor(brandKindOf(entity))
+      .filter((seed) => ADDED_LATER.has(seed.key) && !have.has(seed.key))
+      .map((seed, n) => ({ ...seed, entity_id: entityId, sort_order: nextOrder + n }))
+    if (missing.length === 0) return data as ThemeRow[]
+    const { data: added, error: addError } = await supabase
+      .from("content_themes")
+      .upsert(missing, { onConflict: "entity_id,key", ignoreDuplicates: true })
+      .select(THEME_SELECT)
+    if (addError) return data as ThemeRow[]
+    return [...(data as ThemeRow[]), ...((added ?? []) as ThemeRow[])].sort((a, b) => a.sort_order - b.sort_order)
+  }
+
   const seeds = defaultThemesFor(brandKindOf(entity)).map((seed, n) => ({ ...seed, entity_id: entityId, sort_order: n }))
   const { data: inserted, error: insertError } = await supabase
     .from("content_themes")
@@ -95,6 +110,8 @@ const THEME_HINTS: Record<string, string> = {
   dot_specials: "Slide 1 names this week's dot specials exactly as listed under 'This week's dot specials'. Then pieces wearing those dots. The template works out the prices, so don't put prices in the words. Never say 'certain dots'.",
   seller_spotlight:
     "Feature ONE marketplace seller: only pieces 'sold by marketplace seller' with that same name. Slide 1 names the seller. End by inviting people to shop their pieces and to sell their own on Worn Label.",
+  sell_on_wls:
+    "A TikTok reel script for people with clothes to sell, 4 to 6 scenes of about 3 seconds, to film on a phone. Each slide is one scene: headline = the on-screen text (3 to 8 words), subhead = what to film (e.g. 'hands folding a jacket into a courier bag', 'scrolling the listing on a phone'). Scene 1 is the hook to a seller: their wardrobe, their side hustle, their stuff earning money. Middle scenes: free to list, shipping and payouts handled, a shop of their own. Last scene: 'Start selling on Worn Label', 'link in bio'. item_id may name a marketplace piece as an example to show; otherwise null. Never name other apps or marketplaces. Don't give the Reseller plan's commission rate; say 'lower commission' if you mention it.",
   three_ways: "Slide 1 is the hero piece. The template styles it three ways; other slides are optional.",
 }
 
