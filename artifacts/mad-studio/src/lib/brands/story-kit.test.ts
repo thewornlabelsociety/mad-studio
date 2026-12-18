@@ -147,3 +147,21 @@ test("a saved kit still wins over the season", () => {
   const own = [{ id: "x", name: "Mine", color: "#123456", text_color: "#FFFFFF", accent_color: "#FFFFFF", suits: [] }]
   assert.equal(resolveStoryKit({ presets: { story_kit: own }, isWornLabel: true, date: new Date(2026, 11, 18) })[0].name, "Mine")
 })
+
+test("season mode: auto follows the calendar, a held season overrides it", async () => {
+  const { activeSeason, wlsKitFor, WLS_SEASONAL_KITS } = await import("./story-kit")
+  const march = new Date(2027, 2, 10)
+  assert.equal(activeSeason("auto", march), "autumn")
+  assert.equal(activeSeason(undefined, march), "autumn")
+  assert.equal(activeSeason("summer", march), "summer")
+  assert.equal(activeSeason("nonsense", march), "autumn")
+  assert.deepEqual(wlsKitFor(march, "summer"), WLS_SEASONAL_KITS.summer)
+})
+
+test("season backgrounds: summer offers Naturals first and starts on sand, winter is plain", async () => {
+  const { seasonLibrary, seasonStartingBackground } = await import("./background-library")
+  assert.equal(seasonLibrary("summer")[0].set, "naturals")
+  assert.equal(seasonStartingBackground("summer")?.id, "natural-sand-ripples")
+  assert.equal(seasonLibrary("winter").length, 0)
+  assert.equal(seasonStartingBackground("winter"), null)
+})

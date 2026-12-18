@@ -13,7 +13,7 @@ import {
   type Announcement,
 } from "@/components/templates/announcement-slides"
 import { Button } from "@/components/ui/button"
-import { readableTextOn, resolveStoryKit } from "@/lib/brands/story-kit"
+import { activeSeason, NZ_SEASON_LABELS, readableTextOn, resolveStoryKit } from "@/lib/brands/story-kit"
 import { resolveVisualPresets } from "@/lib/brands/visual-presets"
 import type { VisualPresets } from "@/lib/entities/dna-schema"
 import { ANNOUNCEMENT_PREFILL_KEY } from "@/components/campaigns/campaign-planner"
@@ -27,6 +27,9 @@ import {
   BACKGROUND_LIBRARY,
   BACKGROUND_SET_LABELS,
   libraryBackgroundFor,
+  SEASON_BACKGROUND_SETS,
+  seasonLibrary,
+  seasonStartingBackground,
   type BackgroundSet,
   type LibraryBackground,
 } from "@/lib/brands/background-library"
@@ -244,6 +247,12 @@ function fromDesign(card: DesignedCard): CardDraft {
   }
 }
 
+/** A brand-new card starts on the season's background (summer: sand) unless it already has a photo. */
+function withSeasonBackground(card: CardDraft, start: LibraryBackground | null): CardDraft {
+  if (!start || card.value.photo) return card
+  return { ...card, value: { ...card.value, photo: start.src, photoShade: start.shade, photoText: start.text } }
+}
+
 /** The headline as one line, for captions and file names. */
 function oneLine(text: string): string {
   return text.split(/\n/).map((part) => part.trim()).filter(Boolean).join(" ")
@@ -258,10 +267,17 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
   const cardRefs = useRef(new Map<string, HTMLDivElement>())
   // Opened from Coming up: the moment's card joins the set, ready to edit.
   const [momentCard] = useState(() => cardForMoment())
+  // The brand kit's seasonal vibe: colours, background sets and the background new cards start on.
+  const visualPresets = useMemo(
+    () => resolveVisualPresets({ brandName: entityName, industry, brandIdentity: brandIdentity as never }),
+    [entityName, industry, brandIdentity]
+  )
+  const season = activeSeason(visualPresets.season_mode)
+  const seasonStart = seasonStartingBackground(season)
   const [cards, setCards] = useState<CardDraft[]>(() => {
     const saved = readDraft(entityId) ?? []
     const list = momentCard ? [...saved, momentCard] : saved
-    return list.length > 0 ? list.slice(-MAX_CARDS) : [fromPreset(EDITORIAL_PRESETS[0])]
+    return list.length > 0 ? list.slice(-MAX_CARDS) : [withSeasonBackground(fromPreset(EDITORIAL_PRESETS[0]), seasonStart)]
   })
   const [activeId, setActiveId] = useState(() => momentCard?.id ?? cards[0].id)
 
@@ -291,7 +307,7 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
     setValue((current) => ({ ...next, photo: current.photo, photoShade: current.photoShade, photoText: current.photoText }))
   }
   const [libraryOpen, setLibraryOpen] = useState(false)
-  const [librarySet, setLibrarySet] = useState<BackgroundSet | "all">("all")
+  const [librarySet, setLibrarySet] = useState<BackgroundSet | "all">(() => SEASON_BACKGROUND_SETS[season][0] ?? "all")
   /** A ready-made background goes behind the words, with its own starting wash. */
   function applyLibraryBackground(row: LibraryBackground) {
     setValue((current) => ({ ...current, photo: row.src, photoShade: row.shade, photoText: row.text, custom: undefined }))
@@ -341,14 +357,7 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
     return until.toISOString().slice(0, 10)
   })
 
-  const kit = useMemo(
-    () =>
-      resolveStoryKit({
-        presets: resolveVisualPresets({ brandName: entityName, industry, brandIdentity: brandIdentity as never }),
-        isWornLabel: true,
-      }),
-    [entityName, industry, brandIdentity]
-  )
+  const kit = useMemo(() => resolveStoryKit({ presets: visualPresets, isWornLabel: true }), [visualPresets])
   const backgroundFor = (id: string | null) => kit.find((bg) => bg.id === id) ?? kit[0]
   const background = backgroundFor(backgroundId)
 
@@ -365,7 +374,7 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
     const list = editorial ? EDITORIAL_PRESETS : PRESETS
     const used = new Set(cards.map((card) => oneLine(card.value.headline)))
     const preset = list.find((row) => !used.has(oneLine(row.value.headline))) ?? list[cards.length % list.length]
-    const card = fromPreset(preset)
+    const card = withSeasonBackground(fromPreset(preset), seasonStart)
     setCards((current) => [...current, card].slice(0, MAX_CARDS))
     setActiveId(card.id)
   }
@@ -398,7 +407,7 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
         brief: brief.trim(),
         cards: briefCards,
         kit,
-        backdrops: BACKGROUND_LIBRARY.map((row) => ({ id: row.id, name: row.name, mood: BACKGROUND_SET_LABELS[row.set] })),
+        backdrops: seasonLibrary(season).map((row) => ({ id: row.id, name: row.name, mood: BACKGROUND_SET_LABELS[row.set] })),
       })
       const next = design.cards.map(fromDesign).slice(0, MAX_CARDS)
       if (next.length === 0) throw new Error("No cards came back. Try describing it another way.")
@@ -687,8 +696,12 @@ export function WlsAnnouncementWorkspace({ entityId, entityName, industry = null
             </button>
             {libraryOpen ? (
               <>
+                <p className="text-xs text-mad-black/60">
+                  {NZ_SEASON_LABELS[season]} vibe
+                  {seasonStart ? `: new cards start on ${seasonStart.name}.` : "."} Change it in Brand Brain, Story backgrounds.
+                </p>
                 <div className="flex flex-wrap gap-1" role="group" aria-label="Background set">
-                  {(["all", "naturals", "retro_surf", "golden_hour", "festival"] as const).map((set) => (
+                  {(["all", ...SEASON_BACKGROUND_SETS[season], ...(["naturals", "retro_surf", "golden_hour", "festival"] as const).filter((set) => !SEASON_BACKGROUND_SETS[season].includes(set))] as const).map((set) => (
                     <button
                       key={set}
                       type="button"

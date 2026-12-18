@@ -3,6 +3,12 @@
 import { Plus, RotateCcw, Trash2 } from "lucide-react"
 
 import {
+  BACKGROUND_SET_LABELS,
+  SEASON_BACKGROUND_SETS,
+  seasonStartingBackground,
+} from "@/lib/brands/background-library"
+import {
+  activeSeason,
   contrastRatio,
   NZ_SEASON_LABELS,
   NZ_SEASON_MONTHS,
@@ -10,6 +16,7 @@ import {
   readableTextOn,
   WLS_SEASONAL_KITS,
   type NzSeason,
+  type SeasonMode,
   STORY_ITEM_TRAITS,
   STORY_KIT_DARK_TEXT,
   STORY_KIT_LIGHT_TEXT,
@@ -28,51 +35,96 @@ type Props = {
    * Worn Label: the backgrounds follow the NZ season until someone edits them.
    * `following` is true while no kit of the brand's own is saved.
    */
-  seasonal?: { following: boolean }
+  seasonal?: { following: boolean; mode: SeasonMode; onMode: (mode: SeasonMode) => void }
 }
 
 const SEASON_ORDER: NzSeason[] = ["summer", "autumn", "winter", "spring"]
 
-/** The four seasons' grounds side by side, with the current one marked. */
-function SeasonStrip({ following, onFollow }: { following: boolean; onFollow: () => void }) {
-  const now = nzSeason()
+/**
+ * The seasonal vibe: Auto follows the NZ calendar, or hold one season's look.
+ * Each season brings its colours and its background sets (summer: Naturals,
+ * Retro surf, Golden hour, Festival; new cards start on sand).
+ */
+function SeasonStrip({
+  following,
+  mode,
+  onMode,
+  onFollow,
+}: {
+  following: boolean
+  mode: SeasonMode
+  onMode: (mode: SeasonMode) => void
+  onFollow: () => void
+}) {
+  const calendar = nzSeason()
+  const showing = activeSeason(mode)
+  const sets = SEASON_BACKGROUND_SETS[showing].map((set) => BACKGROUND_SET_LABELS[set])
   return (
     <div className="grid gap-2 border-2 border-mad-black/20 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-neutral-700">
-          {following ? (
-            <>
-              These change with the season. Now: <strong>{NZ_SEASON_LABELS[now]}</strong> ({NZ_SEASON_MONTHS[now]}).
-            </>
-          ) : (
-            <>You've set your own backgrounds, so they stay the same all year.</>
+        <p className="text-xs font-semibold">Seasonal vibe</p>
+        <button
+          type="button"
+          aria-pressed={mode === "auto"}
+          onClick={() => onMode("auto")}
+          className={cn(
+            "border-2 border-mad-black px-2 py-1 text-xs font-semibold",
+            mode === "auto" ? "bg-mad-black text-mad-white" : "hover:bg-mad-black hover:text-mad-white"
           )}
-        </p>
-        {!following ? (
+        >
+          Auto: follow the seasons
+        </button>
+      </div>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Season">
+        {SEASON_ORDER.map((season) => (
+          <li key={season}>
+            <button
+              type="button"
+              aria-pressed={mode === season}
+              onClick={() => onMode(season)}
+              className={cn(
+                "grid w-full gap-1 border-2 p-1.5 text-left",
+                mode === season ? "border-mad-black" : season === showing ? "border-mad-black/40" : "border-transparent hover:border-mad-black/30"
+              )}
+            >
+              <span className="flex h-6 overflow-hidden rounded-sm" aria-hidden>
+                {WLS_SEASONAL_KITS[season].map((bg) => (
+                  <span key={bg.id} className="flex-1" style={{ background: bg.color }} title={bg.name} />
+                ))}
+              </span>
+              <span className={cn("text-[11px] uppercase tracking-widest", season === showing ? "font-bold" : "text-neutral-500")}>
+                {NZ_SEASON_LABELS[season]}
+                {season === showing ? " · on" : ""}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-neutral-700">
+        {mode === "auto" ? (
+          <>
+            Following the calendar. Now: <strong>{NZ_SEASON_LABELS[calendar]}</strong> ({NZ_SEASON_MONTHS[calendar]}).
+          </>
+        ) : (
+          <>
+            Holding <strong>{NZ_SEASON_LABELS[showing]}</strong> until you change it.
+          </>
+        )}{" "}
+        {sets.length > 0 ? <>Backgrounds: {sets.join(", ")}.</> : <>Plain colour backgrounds.</>}
+        {seasonStartingBackground(showing) ? <> New cards start on {seasonStartingBackground(showing)?.name}.</> : null}
+      </p>
+      {!following ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mad-black/10 pt-2">
+          <p className="text-xs text-neutral-700">You've set your own colours below, so they stay the same all year.</p>
           <button
             type="button"
             onClick={onFollow}
             className="border-2 border-mad-black px-2 py-1 text-xs font-semibold hover:bg-mad-black hover:text-mad-white"
           >
-            Follow the seasons again
+            Use the season's colours again
           </button>
-        ) : null}
-      </div>
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {SEASON_ORDER.map((season) => (
-          <li key={season} className="grid gap-1">
-            <div className="flex h-6 overflow-hidden rounded-sm" aria-hidden>
-              {WLS_SEASONAL_KITS[season].map((bg) => (
-                <span key={bg.id} className="flex-1" style={{ background: bg.color }} title={bg.name} />
-              ))}
-            </div>
-            <span className={cn("text-[11px] uppercase tracking-widest", season === now ? "font-bold" : "text-neutral-500")}>
-              {NZ_SEASON_LABELS[season]}
-              {season === now ? " · now" : ""}
-            </span>
-          </li>
-        ))}
-      </ul>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -130,7 +182,14 @@ export function StoryKitField({ kit, defaults, onChange, seasonal }: Props) {
         </button>
       </div>
 
-      {seasonal ? <SeasonStrip following={seasonal.following} onFollow={() => onChange([])} /> : null}
+      {seasonal ? (
+        <SeasonStrip
+          following={seasonal.following}
+          mode={seasonal.mode}
+          onMode={seasonal.onMode}
+          onFollow={() => onChange([])}
+        />
+      ) : null}
 
       <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {kit.map((row, index) => {

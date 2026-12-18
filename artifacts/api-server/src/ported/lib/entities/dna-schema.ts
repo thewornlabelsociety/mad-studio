@@ -65,6 +65,8 @@ export const visualPresetsSchema = z.object({
     .optional(),
   /** Up to five Story backgrounds; new-arrival Stories pick one per item. */
   story_kit: z.array(storyBackgroundSchema).max(5).optional(),
+  /** Seasonal vibe: "auto" follows the NZ season; a season name holds that look. */
+  season_mode: z.enum(["auto", "summer", "autumn", "winter", "spring"]).optional(),
 })
 
 export type LogoCorner = NonNullable<VisualPresets["logo_corner"]>
