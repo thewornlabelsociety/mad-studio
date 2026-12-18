@@ -10,6 +10,8 @@ import { listSocialConnections } from "@/lib/actions"
 import { StudioAppShell } from "@/components/layout/studio-app-shell"
 import { OutboundWebhookCard } from "@/components/settings/outbound-webhook-card"
 import { SocialConnectionsPanel } from "@/components/settings/social-connections-panel"
+import { CollabVenuesPanel } from "@/components/settings/collab-venues-panel"
+import { isFudiHospitalityEntity } from "@/lib/studio/fudi-platform"
 import { TeamInviteModal } from "@/components/team/team-invite-modal"
 import { createClient } from "@/lib/supabase/client"
 import { ENTITY_COOKIE } from "@/lib/types"
@@ -113,6 +115,12 @@ export default async function SocialSettingsPage({
           entityId={activeEntity.id}
           brandName={activeEntity.name}
           initialConnections={connections}
+        />
+
+        <CollabVenuesPanel
+          entityId={activeEntity.id}
+          brandName={activeEntity.name}
+          isFudi={isFudiHospitalityEntity({ id: activeEntity.id, name: activeEntity.name, industry: activeEntity.industry })}
         />
 
         <details className="group border-2 border-mad-black bg-mad-white">

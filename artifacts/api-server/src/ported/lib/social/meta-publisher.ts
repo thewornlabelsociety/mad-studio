@@ -68,6 +68,17 @@ export function buildInstagramMediaContainerBody(input: {
   }
 }
 
+/**
+ * Instagram collaborator invites ride on the feed container as a JSON array of
+ * up to three public usernames. Stories can't carry collaborators.
+ */
+export function instagramCollaboratorsField(
+  collaborators: string[] | null | undefined
+): Record<string, string> {
+  const list = [...new Set((collaborators ?? []).map((h) => h.trim().replace(/^@+/, "").toLowerCase()).filter(Boolean))].slice(0, 3)
+  return list.length > 0 ? { collaborators: JSON.stringify(list) } : {}
+}
+
 type GraphErrorBody = {
   error?: {
     message?: string
@@ -198,6 +209,8 @@ export async function publishInstagramMedia(input: {
   placement: PublishPlacement
   /** Optional: "video" | "image" | MIME / VIDEO — otherwise inferred from URL. */
   mediaKind?: string | null
+  /** Feed only: Instagram usernames to invite as collaborators (max 3). */
+  collaborators?: string[] | null
 }): Promise<MetaPublishResult> {
   const igUserId = input.connection.account_id
 
@@ -206,12 +219,15 @@ export async function publishInstagramMedia(input: {
     {
       method: "POST",
       accessToken: input.connection.access_token,
-      body: buildInstagramMediaContainerBody({
-        mediaUrl: input.mediaUrl,
-        caption: input.caption,
-        placement: input.placement,
-        mediaKind: input.mediaKind,
-      }),
+      body: {
+        ...buildInstagramMediaContainerBody({
+          mediaUrl: input.mediaUrl,
+          caption: input.caption,
+          placement: input.placement,
+          mediaKind: input.mediaKind,
+        }),
+        ...(input.placement === "story" ? {} : instagramCollaboratorsField(input.collaborators)),
+      },
     }
   )
 
@@ -367,6 +383,8 @@ export async function publishInstagramCarousel(input: {
   connection: SocialConnectionRow
   mediaUrls: string[]
   caption: string
+  /** Instagram usernames to invite as collaborators (max 3). */
+  collaborators?: string[] | null
 }): Promise<MetaPublishResult> {
   const igUserId = input.connection.account_id
   const accessToken = input.connection.access_token
@@ -397,6 +415,7 @@ export async function publishInstagramCarousel(input: {
         media_type: "CAROUSEL",
         children: childIds.join(","),
         caption: input.caption,
+        ...instagramCollaboratorsField(input.collaborators),
       },
     }
   )
@@ -545,6 +564,8 @@ export async function publishToMeta(input: {
   carouselUrls?: string[] | null
   /** 2–10 images → consecutive Instagram Story frames (tray order). */
   storyUrls?: string[] | null
+  /** Instagram feed only: usernames to invite as collaborators (max 3). */
+  collaborators?: string[] | null
 }): Promise<MetaPublishResult> {
   const carousel =
     input.placement === "feed" &&
@@ -590,4 +611,53 @@ export async function publishToMeta(input: {
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+export type InstagramCollaboratorStatus = {
+  username: string
+  status: "pending" | "accepted" | "declined" | "unknown"
+}
+
+/** Who was invited to collaborate on a published Instagram post, and their answer. */
+export async function fetchInstagramCollaborators(input: {
+  mediaId: string
+  accessToken: string
+}): Promise<InstagramCollaboratorStatus[]> {
+  const payload = await graphRequest<{
+    data?: Array<{ username?: string; invite_status?: string }>
+  }>(`/${encodeURIComponent(input.mediaId)}/collaborators`, {
+    method: "GET",
+    accessToken: input.accessToken,
+  })
+  return (payload.data ?? [])
+    .filter((row) => typeof row.username === "string" && row.username)
+    .map((row) => {
+      // Meta has spelled "Accepted" as "Accpeted" in its own examples.
+      const raw = String(row.invite_status ?? "").toLowerCase()
+      const status = raw.startsWith("acc")
+        ? "accepted"
+        : raw.startsWith("pend")
+          ? "pending"
+          : raw.startsWith("dec")
+            ? "declined"
+            : "unknown"
+      return { username: row.username!.toLowerCase(), status }
+    })
+}
+
+/** The public link to a published Instagram post, or null. */
+export async function fetchInstagramPermalink(input: {
+  mediaId: string
+  accessToken: string
+}): Promise<string | null> {
+  try {
+    const payload = await graphRequest<{ permalink?: string }>(`/${encodeURIComponent(input.mediaId)}`, {
+      method: "GET",
+      accessToken: input.accessToken,
+      body: { fields: "permalink" },
+    })
+    return typeof payload.permalink === "string" ? payload.permalink : null
+  } catch {
+    return null
+  }
 }
