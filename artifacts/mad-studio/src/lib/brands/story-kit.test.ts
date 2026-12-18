@@ -165,3 +165,10 @@ test("season backgrounds: summer offers Naturals first and starts on sand, winte
   assert.equal(seasonLibrary("winter").length, 0)
   assert.equal(seasonStartingBackground("winter"), null)
 })
+
+test("story set colours: switched-off colours are left out, never all of them", async () => {
+  const { setColoursKit } = await import("../templates/use-kit-stories")
+  const kit = [{ id: "a" }, { id: "b" }, { id: "c" }]
+  assert.deepEqual(setColoursKit(kit, ["a"]).map((k) => k.id), ["b", "c"])
+  assert.deepEqual(setColoursKit(kit, ["a", "b", "c"]).map((k) => k.id), ["a", "b", "c"])
+})

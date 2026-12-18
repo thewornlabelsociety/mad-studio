@@ -181,6 +181,12 @@ export async function markInStorySet(entityId: string, ids: string[], inSet: boo
  * once (and saves it), reads its colour, and picks its kit background.
  * `cutoutIds` are cut out in order, one at a time.
  */
+/** The kit with the colours switched off for this story set left out (never empty). */
+export function setColoursKit<T extends { id: string }>(kit: T[], off: string[]): T[] {
+  const on = kit.filter((bg) => !off.includes(bg.id))
+  return on.length > 0 ? on : kit
+}
+
 export function useKitStories(input: {
   entityId: string
   entityName: string
@@ -208,7 +214,7 @@ export function useKitStories(input: {
   const [sharedAt, setSharedAt] = useState<Record<string, string | null>>({})
   const sampling = useRef(new Set<string>())
 
-  const kit = useMemo(() => {
+  const fullKit = useMemo(() => {
     const presets = resolveVisualPresets({
       brandName: entityName,
       industry,
@@ -216,6 +222,19 @@ export function useKitStories(input: {
     })
     return resolveStoryKit({ presets, isWornLabel })
   }, [entityName, industry, brandIdentity, isWornLabel])
+  // Colours left out of the story set (e.g. no mint this week), kept across visits.
+  const [offColours, setOffColours] = useRememberedState<string[]>(`mad.storySetOff.${entityId}`, [])
+  const kit = useMemo(() => setColoursKit(fullKit, offColours), [fullKit, offColours])
+  const toggleSetColour = useCallback(
+    (id: string) =>
+      setOffColours((current) => {
+        if (current.includes(id)) return current.filter((row) => row !== id)
+        // Keep at least one colour in the set.
+        const stillOn = fullKit.filter((bg) => bg.id !== id && !current.includes(bg.id))
+        return stillOn.length > 0 ? [...current, id] : current
+      }),
+    [fullKit, setOffColours]
+  )
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -447,6 +466,9 @@ export function useKitStories(input: {
 
   return {
     kit,
+    fullKit,
+    offColours,
+    toggleSetColour,
     eligible,
     excludedCount,
     loading,
