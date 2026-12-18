@@ -197,6 +197,16 @@ export function FudiPhotoWorkspace({ entityId, logoUrl = null }: { entityId: str
     {}
   )
   const [eateryInput, setEateryInput] = useState("")
+  // Venues that said yes to collab invites (Brand › Socials › Collab venues).
+  const [collabHandles, setCollabHandles] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    fetch(`/api/social/collabs?entityId=${encodeURIComponent(entityId)}&light=1`)
+      .then((r) => (r.ok ? r.json() : { venues: [] }))
+      .then((body: { venues?: Array<{ instagram_handle: string; collab_ok: boolean }> }) =>
+        setCollabHandles(new Set((body.venues ?? []).filter((v) => v.collab_ok).map((v) => v.instagram_handle.toLowerCase())))
+      )
+      .catch(() => setCollabHandles(new Set()))
+  }, [entityId])
   const [feed, setFeed] = useState<FudiPhoto[] | null>(null)
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState<"send" | "save" | null>(null)
@@ -492,6 +502,15 @@ export function FudiPhotoWorkspace({ entityId, logoUrl = null }: { entityId: str
                 ? `Until then the caption only names ${eateryPin(caption)}, which doesn't link to them. Their handle is remembered for next time.`
                 : "Goes at the end of the caption, so it links to them on the feed post."}
           </p>
+          {tagged && collabHandles ? (
+            <p className={cn("text-xs", collabHandles.has(tagged.toLowerCase()) && format === "post" ? "font-semibold text-mad-black" : "text-mad-black/60")}>
+              {format === "story"
+                ? "Stories can't carry a collab invite. Make it a feed post to invite them."
+                : collabHandles.has(tagged.toLowerCase())
+                  ? `@${tagged} said yes to collabs: they'll get an invite to put this post on their grid too.`
+                  : `@${tagged} isn't on your collab list, so no invite. If they've said yes, add them under Brand › Socials.`}
+            </p>
+          ) : null}
         </section>
 
         <section className="grid gap-2">

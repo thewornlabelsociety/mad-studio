@@ -32,6 +32,7 @@ import * as cronFudiSync from "../ported/app/api/cron/fudi-sync/route";
 import * as directorPause from "../ported/app/api/director/pause/route";
 import * as directorRun from "../ported/app/api/director/run/route";
 import * as directorDrafts from "../ported/app/api/director/drafts/route";
+import * as socialCollabs from "../ported/app/api/social/collabs/route";
 import * as directorDraftById from "../ported/app/api/director/drafts/id/route";
 import * as directorDraftRevise from "../ported/app/api/director/drafts/id/revise/route";
 import * as directorThemes from "../ported/app/api/director/themes/route";
@@ -227,6 +228,8 @@ router.post("/api/media/remove-bg", webHandler(method(removeBackground, "POST"))
 router.post("/api/media/upload-cutout", webHandler(method(uploadCutout, "POST")));
 router.post("/api/media/upload-logo", webHandler(method(uploadLogo, "POST")));
 router.post("/api/social/publish", webHandler(method(publish, "POST")));
+router.get("/api/social/collabs", webHandler(method(socialCollabs, "GET"), false));
+router.post("/api/social/collabs", webHandler(method(socialCollabs, "POST")));
 router.get("/api/social/verify", webHandler(method(verifySocial, "GET"), false));
 router.get("/api/social/tiktok/creator-info", webHandler(method(tiktokCreatorInfo, "GET"), false));
 router.post("/api/sync/pull-new-arrivals", webHandler(method(pullArrivals, "POST")));

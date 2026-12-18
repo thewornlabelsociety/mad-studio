@@ -11,6 +11,11 @@ import {
 import type { Json } from "@/lib/database.types"
 import { ensurePublicMediaUrl } from "@/lib/social/ensure-public-media"
 import { publishToMeta } from "@/lib/social/meta-publisher"
+import {
+  isCollaboratorRejection,
+  recordCollabInvites,
+  resolveCollaborators,
+} from "@/lib/social/collab"
 import { ensureTrackableLink } from "@/lib/social/link-tracker"
 import { tikTokMediaGuardError } from "@/lib/social/tiktok-media-guard"
 import { prepareVideoForSocialPublish } from "@/lib/social/prepare-publish-video"
@@ -947,9 +952,20 @@ export async function POST(request: Request) {
       }
     }
 
+    // Venues tagged in the caption that said yes to collabs get an invite (feed only).
+    let collaborators: string[] =
+      connection.platform === "instagram" && placement === "feed"
+        ? await resolveCollaborators({
+            supabase: supabase as unknown as Parameters<typeof resolveCollaborators>[0]["supabase"],
+            entityId: entity.id,
+            caption,
+            ownHandle: connection.account_name,
+          })
+        : []
+
     let publishResult
     try {
-      publishResult = await publishToMeta({
+      const metaInput = {
         connection,
         mediaUrl: metaMediaUrl,
         caption,
@@ -957,7 +973,17 @@ export async function POST(request: Request) {
         mediaKind: isPublishVideoUrl(mediaUrl) ? "video" : undefined,
         carouselUrls,
         storyUrls,
-      })
+      }
+      try {
+        publishResult = await publishToMeta({ ...metaInput, collaborators })
+      } catch (error) {
+        // A bad or private username stops the whole post: send it without invites.
+        const raw = error instanceof Error ? error.message : ""
+        if (collaborators.length === 0 || !isCollaboratorRejection(raw)) throw error
+        console.warn("[social/publish] collaborators rejected, posting without:", raw)
+        collaborators = []
+        publishResult = await publishToMeta(metaInput)
+      }
     } catch (error) {
       const raw =
         error instanceof Error ? error.message : "Meta publish failed."
@@ -966,6 +992,16 @@ export async function POST(request: Request) {
         { error: formatted.message },
         { status: formatted.status }
       )
+    }
+
+    if (collaborators.length > 0) {
+      await recordCollabInvites({
+        supabase: supabase as unknown as Parameters<typeof recordCollabInvites>[0]["supabase"],
+        entityId: entity.id,
+        marketingEntityId: item?.id ?? null,
+        mediaId: publishResult.mediaId,
+        handles: collaborators,
+      })
     }
 
     const mediaKey =
@@ -1053,6 +1089,7 @@ export async function POST(request: Request) {
       shortUrl,
       linkSticker,
       slug,
+      collaborators,
       status: item ? "published" : "dispatched",
       marketingEntityId: item?.id ?? null,
     })

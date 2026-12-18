@@ -3,6 +3,8 @@ import { HttpResponse } from "@server/http-response"
 
 import { recordCronHeartbeat } from "@/lib/cron/record-heartbeat"
 import { syncFudiSupabaseToMarketingEntities } from "@/lib/inventory/fudi-supabase-sync"
+import { syncFudiCollabVenues } from "@/lib/social/collab"
+import { FUDI_ENTITY_ID } from "@/lib/studio/fudi-platform"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 export const runtime = "nodejs"
@@ -29,7 +31,12 @@ async function runSync(request: Request) {
 
   try {
     const result = await syncFudiSupabaseToMarketingEntities({ madAdmin: createAdminClient() })
-    const detail = { imported: result.imported, updated: result.updated, skipped: result.skipped, scanned: result.scanned, sources: result.sources }
+    // Eateries that said yes to collab invites during FÜDI onboarding.
+    const collabs = await syncFudiCollabVenues({
+      supabase: createAdminClient() as unknown as Parameters<typeof syncFudiCollabVenues>[0]["supabase"],
+      entityId: FUDI_ENTITY_ID,
+    }).catch((err: unknown) => ({ ok: false, added: 0, message: err instanceof Error ? err.message : "failed" }))
+    const detail = { imported: result.imported, updated: result.updated, skipped: result.skipped, scanned: result.scanned, sources: result.sources, collabVenuesAdded: collabs.added, collabVenues: collabs.ok ? "ok" : (collabs.message ?? "skipped") }
     await recordCronHeartbeat({ jobName: "fudi-sync", status: "ok", detail })
     return HttpResponse.json({ ok: true, ...detail })
   } catch (error) {
