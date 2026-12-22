@@ -162,7 +162,7 @@ export function buildStudioNavItems(input: {
       id: "create",
       href: studioHref,
       // The template screens are where Worn Label's posts are made.
-      match: ["/create", "/studio", ...TEMPLATE_SCREENS],
+      match: ["/create", "/make", "/studio", ...TEMPLATE_SCREENS],
       label: "Create",
       description: "Make a post",
       icon: Sparkles,

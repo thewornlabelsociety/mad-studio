@@ -2,7 +2,7 @@
 
 import { useEffect } from "react"
 import { Link, useLocation } from "wouter"
-import { ArrowRight, Clapperboard, Sparkles } from "lucide-react"
+import { ArrowRight, Clapperboard, Sparkles, Wand2 } from "lucide-react"
 
 import { WLS_POST_TYPES, postTypeByPath, type PostType } from "@/components/planner/post-types"
 import { WLS_WEEK_RHYTHM } from "@/lib/planner/week-rhythm"
@@ -44,10 +44,25 @@ export function CreateMenu({
       <header className="border-b-2 border-mad-black pb-3">
         <h1 className="brand-typewriter text-xl">Create</h1>
         <p className="mt-1 max-w-xl text-sm text-mad-black/70">
-          Pick what to make. Each one finishes the same way: choose the day, time and where it goes, check
+          Make a post is the place to start. The ready-made post types are below. Each one finishes the same way: choose the day, time and where it goes, check
           the caption, then add it as a draft to approve or schedule it.
         </p>
       </header>
+
+      {/* The one place to make anything: a prompt, your photos, ideas, then every card your way. */}
+      <Link
+        href={`/make?eid=${eid}`}
+        className="flex items-center gap-4 border-2 border-mad-black bg-mad-black p-5 text-mad-white hover:bg-mad-vermillion"
+      >
+        <Wand2 className="size-6 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block font-typewriter text-sm font-bold uppercase tracking-wider">Make a post</span>
+          <span className="mt-0.5 block text-sm text-mad-white/80">
+            Say what it&apos;s about, add your photos and shop pieces, pick an idea, then change anything: single, carousel, Story or reel.
+          </span>
+        </span>
+        <ArrowRight className="size-5 shrink-0" aria-hidden />
+      </Link>
 
       <section aria-labelledby="create-today" className="grid gap-2">
         <h2 id="create-today" className="font-typewriter text-xs uppercase tracking-widest text-mad-black/60">

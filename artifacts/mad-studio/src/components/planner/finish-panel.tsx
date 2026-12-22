@@ -11,7 +11,8 @@ import { dayLabel, saveDayDrafts, ymdOf, parseYmd, type DayDraft } from "@/lib/p
 import { cn } from "@/lib/utils"
 import { autoBook, readAutoConfig, runAutoSend } from "@/lib/director/auto-book"
 
-type Channel = DayDraft["platforms"][number]
+export type FinishChannel = DayDraft["platforms"][number]
+type Channel = FinishChannel
 
 const CHANNELS: Array<{ id: Channel; label: string; story?: boolean }> = [
   { id: "instagram_feed", label: "Instagram feed" },
@@ -42,6 +43,12 @@ export type FinishRequest = {
   onSaved?: () => void
   /** "Open in Studio instead": the old hand-off, for anything the panel can't do. */
   onStudio: () => void
+  /** Where it starts ticked to go; Instagram feed and Facebook otherwise. */
+  channels?: Channel[]
+  /** Hashtags to start with, in place of the brand's usual ones. */
+  tags?: string[]
+  /** Start making the reel straight away (the post was made as a reel). */
+  reel?: boolean
 }
 
 export type FinishResult = "saved" | "closed" | "studio"
@@ -123,9 +130,13 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
       const start = startTime(next.day ?? null, next.hour)
       setDayKey(ymdOf(start))
       setTime(`${pad(start.getHours())}:${pad(start.getMinutes())}`)
-      setChannels(["instagram_feed", "facebook"])
+      setChannels(next.channels?.length ? next.channels : ["instagram_feed", "facebook"])
       setCaption(next.caption)
-      setTags(buildStudioOptimizationTags({ brandName, industry, titleHint: next.title }))
+      setTags(
+        next.tags?.length
+          ? [...new Set(next.tags.map((tag) => normalizeOptTag(tag)).filter((tag): tag is string => Boolean(tag)))]
+          : buildStudioOptimizationTags({ brandName, industry, titleHint: next.title })
+      )
       setNewTag("")
       setSaving(null)
       setReelUrl(null)
@@ -155,6 +166,12 @@ export function FinishPanelHost({ brandName, industry }: { brandName: string; in
     if (tag && !tags.includes(tag)) setTags((current) => [...current, tag])
     setNewTag("")
   }
+
+  // Made as a reel: start making it as the panel opens.
+  useEffect(() => {
+    if (request?.reel) void makeReel()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request])
 
   async function makeReel() {
     if (!request) return
