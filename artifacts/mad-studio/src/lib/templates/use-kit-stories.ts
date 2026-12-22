@@ -23,7 +23,7 @@ import { pieceType, shortPrice } from "@/lib/templates/story-card-style"
 import type { WlsProductSelection } from "@/lib/inventory/wls-product-eligibility"
 import { requestCutout } from "@/lib/media/request-cutout"
 import { pullNewArrivalsForEntityClient } from "@/lib/studio/pull-new-arrivals-client"
-import { hasSeeThroughBackground, sampleItemColour } from "@/lib/media/sample-item-colour"
+import { hasSeeThroughBackground, sampleItemColour, seeThroughBackground } from "@/lib/media/sample-item-colour"
 import { formatCanvasSizeTagLabel } from "@/lib/studio/canvas-size-tag-label"
 import { proxiedImageUrl } from "@/lib/studio/final-artwork"
 import { formatWlsNzdPrice } from "@/lib/templates/format-wls-nzd-price"
@@ -314,7 +314,7 @@ export function useKitStories(input: {
     setCuttingId(id)
     void (async () => {
       try {
-        const url = await requestCutout({ imageUrl: firstImage(next)!, entityId })
+        const url = await requestCutout({ imageUrl: firstImage(next)!, entityId, itemId: id })
         setCutouts((current) => ({ ...current, [id]: url }))
         void saveStoryState({ entityId, marketingEntityId: id, cutoutUrl: url }).catch(() => {
           /* the cutout still shows; it just isn't remembered */
@@ -328,8 +328,10 @@ export function useKitStories(input: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cutoutKey, eligible, cutouts, cutoutFailed, cuttingId, entityId])
 
-  // A saved cutout we made for a shop photo that was already see-through
-  // (Photoroom): switch back to the original, which is the better image.
+  // Check each saved cutout we made. One for a shop photo that was already
+  // see-through (Photoroom): switch back to the original, the better image.
+  // One that still has its background (an older server cut that didn't
+  // work): drop it, so the piece is cut out again.
   const checkedOriginals = useRef(new Set<string>())
   useEffect(() => {
     for (const row of eligible) {
@@ -339,10 +341,28 @@ export function useKitStories(input: {
       if (!saved || !source || saved === source || !saved.includes("/cutouts/")) continue
       if (checkedOriginals.current.has(id)) continue
       checkedOriginals.current.add(id)
-      void hasSeeThroughBackground(proxiedImageUrl(source, entityId), {
-        priority: cutoutIds.includes(id),
-      }).then((clear) => {
-        if (!clear) return
+      const priority = cutoutIds.includes(id)
+      void Promise.all([
+        hasSeeThroughBackground(proxiedImageUrl(source, entityId), { priority }),
+        seeThroughBackground(proxiedImageUrl(saved, entityId), { priority }),
+      ]).then(([clear, savedIsCut]) => {
+        if (!clear) {
+          // Keep it if it's cut out, or if it couldn't be checked.
+          if (savedIsCut !== false) return
+          setCutouts((current) => {
+            if (current[id] !== saved) return current
+            const next = { ...current }
+            delete next[id]
+            return next
+          })
+          setColours((current) => {
+            const next = { ...current }
+            delete next[id]
+            return next
+          })
+          sampling.current.delete(id)
+          return
+        }
         setCutouts((current) => ({ ...current, [id]: source }))
         setColours((current) => {
           const next = { ...current }

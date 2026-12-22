@@ -220,6 +220,17 @@ export async function POST(request: Request) {
       }
     }
 
+    // The white-backdrop cut (and now and then a model) can leave a busy photo
+    // as it was. Don't save that or call it a cutout: say it failed, so the app
+    // can try in the browser instead of showing the photo with its background.
+    if (!(await isAlreadyCutout(pngBuffer))) {
+      console.warn(`[remove-bg] ${mode} left the background in place for ${fetchUrl}`)
+      return HttpResponse.json(
+        { error: "Couldn't cut this photo out on the server.", mode },
+        { status: 422 }
+      )
+    }
+
     const path = `cutouts/${entityId}/${itemId ?? "item"}/${Date.now()}-cutout.png`
     const { error: uploadError } = await supabase.storage
       .from("entity-assets")
