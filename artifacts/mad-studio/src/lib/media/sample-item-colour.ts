@@ -92,14 +92,22 @@ export async function hasSeeThroughBackground(
   url: string,
   options: { priority?: boolean } = {}
 ): Promise<boolean> {
+  return (await seeThroughBackground(url, options)) === true
+}
+
+/** As hasSeeThroughBackground, but null when the image couldn't be read. */
+export async function seeThroughBackground(
+  url: string,
+  options: { priority?: boolean } = {}
+): Promise<boolean | null> {
   const image = await loadQueued(url, options.priority)
-  if (!image) return false
+  if (!image) return null
   const size = 64
   const canvas = document.createElement("canvas")
   canvas.width = size
   canvas.height = size
   const context = canvas.getContext("2d", { willReadFrequently: true })
-  if (!context) return false
+  if (!context) return null
   context.drawImage(image, 0, 0, size, size)
   try {
     const data = context.getImageData(0, 0, size, size).data
@@ -107,6 +115,6 @@ export async function hasSeeThroughBackground(
     for (let i = 3; i < data.length; i += 4) if (data[i] < 16) clear++
     return clear / (size * size) >= 0.08
   } catch {
-    return false
+    return null
   }
 }
