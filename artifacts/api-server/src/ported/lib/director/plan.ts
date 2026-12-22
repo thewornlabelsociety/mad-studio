@@ -125,7 +125,7 @@ const SLIDE_RULES: Record<ThemeFormat, string> = {
   single: "Exactly 1 slide.",
 }
 
-function systemPrompt(brief: Brief): string {
+export function systemPrompt(brief: Brief): string {
   const common = [
     `You are the creative director for "${brief.name}". You plan and write its social posts.`,
     "Write in the brand's own voice to its customers: never as an agency, never about marketing.",
@@ -224,7 +224,7 @@ function toRow(d: CleanDraft, theme: ThemeRow, why: string, brief: Brief, model:
   }
 }
 
-async function meter(entityId: string, label: string, model: Parameters<typeof recordOrchestratedCall>[0]["model"], usage: unknown, started: number, metadata: Record<string, unknown>) {
+export async function meter(entityId: string, label: string, model: Parameters<typeof recordOrchestratedCall>[0]["model"], usage: unknown, started: number, metadata: Record<string, unknown>) {
   try {
     await recordOrchestratedCall({ entityId, agentType: "creative_director", agentLabel: label, model, usage, durationMs: Date.now() - started, metadata })
   } catch (error) {
