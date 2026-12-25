@@ -3,7 +3,7 @@ import { describe, it } from "node:test"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
-import { ensureDailyHoursStories, hoursAlreadyCovered, hoursPostTime } from "./daily-hours-story.ts"
+import { ensureDailyHoursStories, hoursAlreadyCovered, hoursPostTime, readClosures } from "./daily-hours-story.ts"
 
 const WLS = "ff62adda-3c81-421a-9c9a-e817d4169f74"
 const CONTACT = {
@@ -155,5 +155,75 @@ describe("daily hours Story", () => {
     assert.equal(hoursAlreadyCovered([{ status: "cancelled", kind: "opening_hours_story", includes_hours: null }]), false)
     assert.equal(hoursAlreadyCovered([{ status: "scheduled", kind: "opening_hours_story", includes_hours: null }]), true)
     assert.equal(hoursAlreadyCovered([{ status: "scheduled", kind: "edit", includes_hours: null }]), false)
+  })
+})
+
+describe("daily hours Story over the holidays", () => {
+  const withClosures = (closures: unknown) => ({
+    ...deps,
+    contact: async () => ({ contact: CONTACT, closures: readClosures(closures) }),
+  })
+  const SUMMER = [
+    { id: "cxmas", name: "Christmas", startsOn: "2026-12-25", endsOn: "2026-12-28", shopClosed: true, enabled: true },
+    { id: "cjan", name: "Summer break", startsOn: "2027-01-01", endsOn: "2027-01-11", shopClosed: true, enabled: true },
+  ]
+
+  it("leaves Boxing Day alone when it falls on a Saturday", async () => {
+    // Saturday 26 December 2026, 6:00am NZDT. The holiday is observed on Monday 28.
+    const { admin, inserted } = fakeDb([])
+    const results = await ensureDailyHoursStories(admin, new Date("2026-12-25T17:00:00Z"), deps)
+    assert.equal(results[0].status, "skipped")
+    assert.equal(inserted.length, 0)
+  })
+
+  it("leaves the day after New Year's alone on a Saturday", async () => {
+    // Saturday 2 January 2027, 6:00am NZDT.
+    const { admin, inserted } = fakeDb([])
+    await ensureDailyHoursStories(admin, new Date("2027-01-01T17:00:00Z"), deps)
+    assert.equal(inserted.length, 0)
+  })
+
+  it("posts nothing on days the admin has the shop closed", async () => {
+    // Tuesday 5 January 2027, 6:00am NZDT, inside the summer break.
+    const { admin, inserted } = fakeDb([])
+    const results = await ensureDailyHoursStories(admin, new Date("2027-01-04T17:00:00Z"), withClosures(SUMMER))
+    assert.equal(results[0].status, "skipped")
+    assert.match(results[0].detail ?? "", /Summer break/)
+    assert.equal(inserted.length, 0)
+  })
+
+  it("still posts open days between closures", async () => {
+    // Tuesday 29 December 2026, 6:00am NZDT.
+    const { admin, inserted } = fakeDb([])
+    await ensureDailyHoursStories(admin, new Date("2026-12-28T17:00:00Z"), withClosures(SUMMER))
+    const today = (inserted[0].payload.draft_data as { today: { kicker: string; hours: string } }).today
+    assert.equal(today.kicker, "Open today")
+    assert.equal(today.hours, "11:30am – 3pm")
+  })
+
+  it("a closed day before a break says the real day the shop is back", async () => {
+    // Sunday 3 January 2027, 6:00am NZDT, with the break from Tuesday 5 to Saturday 9.
+    const { admin, inserted } = fakeDb([])
+    await ensureDailyHoursStories(
+      admin,
+      new Date("2027-01-02T17:00:00Z"),
+      withClosures([{ name: "Summer break", startsOn: "2027-01-05", endsOn: "2027-01-09" }])
+    )
+    const today = (inserted[0].payload.draft_data as { today: { hours: string; note: string } }).today
+    assert.equal(today.hours, "Closed")
+    assert.equal(today.note, "Back Tuesday 12 January 11:30am – 3pm")
+  })
+
+  it("reads only closures that are on and shut the shop", () => {
+    assert.deepEqual(
+      readClosures([
+        { startsOn: "2026-12-25", endsOn: "2026-12-28", name: "Christmas" },
+        { startsOn: "2027-01-01", endsOn: "2027-01-11", enabled: false },
+        { startsOn: "2027-02-01", endsOn: "2027-02-02", shopClosed: false },
+        { startsOn: "not a date" },
+        "nonsense",
+      ]),
+      [{ startsOn: "2026-12-25", endsOn: "2026-12-28", name: "Christmas" }]
+    )
   })
 })

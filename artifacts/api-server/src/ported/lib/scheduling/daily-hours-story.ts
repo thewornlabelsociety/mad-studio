@@ -9,6 +9,7 @@ import {
   parseWebsiteHours,
   planForDay,
   todayFromWebsite,
+  type ShopClosure,
   type WebsiteContact,
 } from "@/lib/templates/wls-opening-hours"
 
@@ -20,7 +21,10 @@ import {
  * (from the Opening hours page, or inside an approved daily Story set).
  *
  * Public holidays are left for the owner: the website gives no holiday hours,
- * so posting the usual ones could be wrong.
+ * so posting the usual ones could be wrong. That covers a holiday's own date
+ * when it falls on a weekend (Boxing Day on a Saturday), not only the Monday
+ * it's observed on. Days the shop's admin marks closed (holiday closures, a
+ * summer break) get nothing either, and a closed day's "Back" line skips them.
  */
 
 export const DAILY_HOURS_KIND = "daily_hours_story"
@@ -51,16 +55,37 @@ export function hoursAlreadyCovered(rows: Row[]): boolean {
   })
 }
 
-async function websiteContact(): Promise<WebsiteContact> {
+type ClosureLike = { startsOn?: unknown; endsOn?: unknown; name?: unknown; enabled?: unknown; shopClosed?: unknown }
+
+/** The shop's closures from whatever list it comes in: on and shop-closed ones only, as YYYY-MM-DD ranges. */
+export function readClosures(value: unknown): ShopClosure[] {
+  if (!Array.isArray(value)) return []
+  const day = /^\d{4}-\d{2}-\d{2}$/
+  return (value as ClosureLike[]).flatMap((item) => {
+    if (!item || typeof item !== "object") return []
+    if (item.enabled === false || item.shopClosed === false) return []
+    const startsOn = typeof item.startsOn === "string" ? item.startsOn.slice(0, 10) : ""
+    const endsOn = typeof item.endsOn === "string" ? item.endsOn.slice(0, 10) : startsOn
+    if (!day.test(startsOn) || !day.test(endsOn) || endsOn < startsOn) return []
+    return [{ startsOn, endsOn, name: typeof item.name === "string" ? item.name : undefined }]
+  })
+}
+
+export type WebsiteHours = { contact: WebsiteContact; closures: ShopClosure[] }
+
+async function websiteContact(): Promise<WebsiteHours> {
   const site = (process.env.WLS_WEBSITE_URL?.trim() || "https://www.wornlabelsociety.co.nz").replace(/\/+$/, "")
   const response = await fetch(`${site}/api/website-config`, { signal: AbortSignal.timeout(10_000) })
   if (!response.ok) throw new Error(`The website's hours couldn't be read (${response.status}).`)
-  const config = (await response.json().catch(() => null)) as { contact?: Record<string, unknown> } | null
+  const config = (await response.json().catch(() => null)) as
+    | { contact?: Record<string, unknown>; holiday_closures?: unknown; holidayClosures?: unknown }
+    | null
   const contact: Record<string, string> = {}
   for (const [field, value] of Object.entries(config?.contact ?? {})) {
     if (typeof value === "string" && value.trim()) contact[field] = value
   }
-  return contact as WebsiteContact
+  // The admin's holiday closures, where the website shares them.
+  return { contact: contact as WebsiteContact, closures: readClosures(config?.holiday_closures ?? config?.holidayClosures) }
 }
 
 export type DailyHoursResult = {
@@ -71,7 +96,7 @@ export type DailyHoursResult = {
 }
 
 type Deps = {
-  contact: () => Promise<WebsiteContact>
+  contact: () => Promise<WebsiteHours | WebsiteContact>
   render: typeof renderHoursStoryPng
   upload: typeof uploadBufferToEntityAssets
 }
@@ -97,11 +122,11 @@ export async function ensureDailyHoursStories(
   if (error) throw new Error(error.message)
 
   const results: DailyHoursResult[] = []
-  let contact: WebsiteContact | null = null
+  let site: WebsiteHours | null = null
   for (const entity of entities ?? []) {
     if (!isWornLabelFashionEntity({ name: entity.name as string | null, industry: entity.industry as string | null })) continue
     const identity = (entity.brand_identity ?? {}) as {
-      template_settings?: Record<string, unknown>
+      template_settings?: Record<string, unknown> & { shop_closures?: unknown }
       visual_presets?: { template_fonts?: { display?: unknown } }
     }
     if (identity.template_settings?.daily_hours_auto === false) {
@@ -121,9 +146,18 @@ export async function ensureDailyHoursStories(
         continue
       }
 
-      contact ??= await deps.contact()
-      const week = parseWebsiteHours(contact)
+      if (!site) {
+        const fetched = await deps.contact()
+        site = "contact" in fetched ? (fetched as WebsiteHours) : { contact: fetched as WebsiteContact, closures: [] }
+      }
+      // The admin's closures, plus any set on the brand in Mad Studio.
+      const closures = [...site.closures, ...readClosures(identity.template_settings?.shop_closures)]
+      const week = { ...parseWebsiteHours(site.contact), closures }
       const plan = planForDay(week, dateFromKey(key))
+      if (plan.closure) {
+        results.push({ entityId: entity.id, status: "skipped", detail: `${plan.closure.name ?? "Shop closure"}: the shop is closed today` })
+        continue
+      }
       if (plan.holiday) {
         results.push({ entityId: entity.id, status: "skipped", detail: `${plan.holiday}: the website has no holiday hours` })
         continue

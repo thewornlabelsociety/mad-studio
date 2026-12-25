@@ -85,8 +85,9 @@ test("a closed day points to the next open day, skipping holidays", () => {
   const sunday = planForDay(week, new Date(2026, 10, 1))
   assert.equal(sunday.hours?.closed, true)
   assert.equal(sunday.nextOpen?.date.getDate(), 3)
-  // Christmas 2026 is a Friday, so Boxing Day is observed on Monday 28.
-  assert.equal(planForDay(week, new Date(2026, 11, 26)).holiday, null)
+  // Christmas 2026 is a Friday, so Boxing Day is observed on Monday 28, and
+  // Saturday 26 is still Boxing Day for the shop.
+  assert.equal(planForDay(week, new Date(2026, 11, 26)).holiday, "Boxing Day")
   assert.equal(planForDay(week, new Date(2026, 11, 28)).holiday, "Boxing Day")
   const sun27 = planForDay(week, new Date(2026, 11, 27))
   // Monday 28 is Boxing Day observed and closed anyway; Tuesday 29 is next.
@@ -127,4 +128,14 @@ test("hoursStoryDays books an 8am Story on open days only, skipping holidays and
   const xmas = hoursStoryDays(week, "2026-12-22", { now: new Date(2026, 11, 21) })
   assert.ok(!xmas.days.some((d) => d.key === "2026-12-25"))
   assert.ok(xmas.holidays.some((h) => h.key === "2026-12-25"))
+})
+
+test("the shop's own closures close the day and push the Back day out", () => {
+  const week = { ...parseWebsiteHours(CONTACT), closures: [{ startsOn: "2027-01-01", endsOn: "2027-01-11", name: "Summer break" }] }
+  assert.equal(planForDay(week, new Date(2027, 0, 5)).closure?.name, "Summer break")
+  assert.equal(planForDay(week, new Date(2027, 0, 12)).closure, null)
+  const nye = planForDay(week, new Date(2026, 11, 31))
+  assert.equal(nye.closure, null)
+  const sun10 = planForDay(week, new Date(2027, 0, 10))
+  assert.equal(sun10.nextOpen?.date.getDate(), 12)
 })

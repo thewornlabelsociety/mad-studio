@@ -75,7 +75,12 @@ export type WeekHours = {
   /** The website's public holiday line, e.g. "Public Holidays may vary — check Google". */
   holidayNote: string
   location: string
+  /** Dates the shop is shut beyond its usual week, e.g. a summer break (from the shop's admin). */
+  closures?: ShopClosure[]
 }
+
+/** A stretch the shop is closed, inclusive, as YYYY-MM-DD in NZ time. */
+export type ShopClosure = { startsOn: string; endsOn: string; name?: string }
 
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 export const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -227,6 +232,35 @@ export function publicHolidayOn(date: Date): string | null {
   return nzPublicHolidays(date.getFullYear()).find(([, holiday]) => holiday.getTime() === target)?.[0] ?? null
 }
 
+/** Christmas, Boxing Day and the New Year days on their own dates, even when they fall on a weekend. */
+function actualHolidayOn(date: Date): string | null {
+  const m = date.getMonth() + 1
+  const d = date.getDate()
+  if (m === 12 && d === 25) return "Christmas Day"
+  if (m === 12 && d === 26) return "Boxing Day"
+  if (m === 1 && d === 1) return "New Year's Day"
+  if (m === 1 && d === 2) return "Day after New Year's"
+  return null
+}
+
+/**
+ * A public holiday on this date: its observed day, or its own date when that
+ * falls on a weekend (Boxing Day on a Saturday is still Boxing Day for a shop).
+ */
+export function holidayOn(date: Date): string | null {
+  return publicHolidayOn(date) ?? actualHolidayOn(date)
+}
+
+function keyOf(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+}
+
+/** The closure that covers this date, if any. */
+export function closureOn(closures: ShopClosure[] | undefined, date: Date): ShopClosure | null {
+  const key = keyOf(date)
+  return closures?.find((closure) => closure.startsOn <= key && key <= closure.endsOn) ?? null
+}
+
 /** Today's date in New Zealand as YYYY-MM-DD, wherever the browser is. */
 export function nzDateKey(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(now)
@@ -247,24 +281,28 @@ export type DayPlan = {
   date: Date
   hours: DayHours | null
   holiday: string | null
-  /** When closed: the next day open within a week, for "Back Tuesday". */
+  /** The shop's own closure covering this day (e.g. a summer break), or null. */
+  closure: ShopClosure | null
+  /** When closed: the next day open within three weeks, for "Back Tuesday". */
   nextOpen: { date: Date; hours: DayHours } | null
 }
 
 export function planForDay(week: WeekHours, date: Date): DayPlan {
   const hours = week.days[date.getDay()]
+  const closure = closureOn(week.closures, date)
   let nextOpen: DayPlan["nextOpen"] = null
-  if (!hours || hours.closed) {
-    for (let offset = 1; offset <= 7; offset++) {
+  if (!hours || hours.closed || closure) {
+    // Three weeks, so a summer break still finds its "Back" day.
+    for (let offset = 1; offset <= 21; offset++) {
       const next = addDays(date, offset)
       const nextHours = week.days[next.getDay()]
-      if (nextHours && !nextHours.closed && !publicHolidayOn(next)) {
+      if (nextHours && !nextHours.closed && !holidayOn(next) && !closureOn(week.closures, next)) {
         nextOpen = { date: next, hours: nextHours }
         break
       }
     }
   }
-  return { date, hours, holiday: publicHolidayOn(date), nextOpen }
+  return { date, hours, holiday: holidayOn(date), closure, nextOpen }
 }
 
 /** Public holidays in the seven days from `from`, for the week post's footnote. */
@@ -288,11 +326,12 @@ export function todayFromWebsite(week: WeekHours, key: string): TodayHours {
     const hours = plan.hours ? (plan.hours.closed ? "Closed" : plan.hours.hours) : ""
     return { ...base, kicker: plan.holiday, hours, note: "" }
   }
-  if (!plan.hours) return { ...base, kicker: "Today", hours: "", note: "" }
-  if (plan.hours.closed) {
+  if (!plan.hours && !plan.closure) return { ...base, kicker: "Today", hours: "", note: "" }
+  if (!plan.hours || plan.hours.closed || plan.closure) {
     const next = plan.nextOpen
-    const tomorrow = next && Math.round((next.date.getTime() - date.getTime()) / 86_400_000) === 1
-    const when = next ? (tomorrow ? "tomorrow" : DAY_NAMES[next.date.getDay()]) : ""
+    const away = next ? Math.round((next.date.getTime() - date.getTime()) / 86_400_000) : 0
+    // A week or more away (a summer break) names the date too: "Back Tuesday 12 January".
+    const when = next ? (away === 1 ? "tomorrow" : away >= 7 ? `${dayLabel(next.date).day} ${dayLabel(next.date).date}` : DAY_NAMES[next.date.getDay()]) : ""
     return { ...base, kicker: "Today", hours: "Closed", note: next ? `Back ${when} ${next.hours.hours}` : "" }
   }
   return { ...base, kicker: "Open today", hours: plan.hours.hours, note: plan.hours.note }

@@ -57,11 +57,12 @@ export function todayFromWebsite(week: WeekHours, key: string): TodayHours {
     // The website doesn't give holiday hours, so the usual ones start the post and the page asks for a check.
     return { ...base, kicker: plan.holiday, hours, note: "" }
   }
-  if (!plan.hours) return { ...base, kicker: "Today", hours: "", note: "" }
-  if (plan.hours.closed) {
+  if (!plan.hours && !plan.closure) return { ...base, kicker: "Today", hours: "", note: "" }
+  if (!plan.hours || plan.hours.closed || plan.closure) {
     const next = plan.nextOpen
-    const tomorrow = next && Math.round((next.date.getTime() - date.getTime()) / 86_400_000) === 1
-    const when = next ? (tomorrow ? "tomorrow" : DAY_NAMES[next.date.getDay()]) : ""
+    const away = next ? Math.round((next.date.getTime() - date.getTime()) / 86_400_000) : 0
+    // A week or more away (a summer break) names the date too: "Back Tuesday 12 January".
+    const when = next ? (away === 1 ? "tomorrow" : away >= 7 ? `${dayLabel(next.date).day} ${dayLabel(next.date).date}` : DAY_NAMES[next.date.getDay()]) : ""
     return { ...base, kicker: "Today", hours: "Closed", note: next ? `Back ${when} ${next.hours.hours}` : "" }
   }
   return { ...base, kicker: "Open today", hours: plan.hours.hours, note: plan.hours.note }
