@@ -23,8 +23,10 @@ import {
  * Public holidays are left for the owner: the website gives no holiday hours,
  * so posting the usual ones could be wrong. That covers a holiday's own date
  * when it falls on a weekend (Boxing Day on a Saturday), not only the Monday
- * it's observed on. Days the shop's admin marks closed (holiday closures, a
- * summer break) get nothing either, and a closed day's "Back" line skips them.
+ * it's observed on. Days the shop's admin marks closed (its holiday
+ * closures, read from the website's public holiday notice, plus any
+ * template_settings.shop_closures on the brand) get nothing either, and a
+ * closed day's "Back" line skips them.
  */
 
 export const DAILY_HOURS_KIND = "daily_hours_story"
