@@ -77,15 +77,36 @@ async function websiteContact(): Promise<WebsiteHours> {
   const site = (process.env.WLS_WEBSITE_URL?.trim() || "https://www.wornlabelsociety.co.nz").replace(/\/+$/, "")
   const response = await fetch(`${site}/api/website-config`, { signal: AbortSignal.timeout(10_000) })
   if (!response.ok) throw new Error(`The website's hours couldn't be read (${response.status}).`)
-  const config = (await response.json().catch(() => null)) as
-    | { contact?: Record<string, unknown>; holiday_closures?: unknown; holidayClosures?: unknown }
-    | null
+  const config = (await response.json().catch(() => null)) as { contact?: Record<string, unknown> } | null
   const contact: Record<string, string> = {}
   for (const [field, value] of Object.entries(config?.contact ?? {})) {
     if (typeof value === "string" && value.trim()) contact[field] = value
   }
-  // The admin's holiday closures, where the website shares them.
-  return { contact: contact as WebsiteContact, closures: readClosures(config?.holiday_closures ?? config?.holidayClosures) }
+  return { contact: contact as WebsiteContact, closures: await websiteClosure(site) }
+}
+
+/**
+ * The admin's current or coming holiday closure, from the website's public
+ * holiday notice (the same one the site's banner shows). It only lists one
+ * closure, today's or the next one inside its notice window, which is all a
+ * morning Story needs. If it can't be read, the Story goes on without it.
+ */
+async function websiteClosure(site: string): Promise<ShopClosure[]> {
+  try {
+    const response = await fetch(`${site}/api/public/holiday-timeout`, { signal: AbortSignal.timeout(10_000) })
+    if (!response.ok) return []
+    return closuresFromNotice(await response.json().catch(() => null))
+  } catch {
+    return []
+  }
+}
+
+/** The public holiday notice as a closure, when it's on and the shop itself is shut. */
+export function closuresFromNotice(notice: unknown): ShopClosure[] {
+  if (!notice || typeof notice !== "object") return []
+  const n = notice as { active?: unknown; upcoming?: unknown; shopClosed?: unknown; startsOn?: unknown; endsOn?: unknown; name?: unknown }
+  if (n.active !== true && n.upcoming !== true) return []
+  return readClosures([{ startsOn: n.startsOn, endsOn: n.endsOn, name: n.name, shopClosed: n.shopClosed }])
 }
 
 export type DailyHoursResult = {

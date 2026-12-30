@@ -3,7 +3,7 @@ import { describe, it } from "node:test"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 
-import { ensureDailyHoursStories, hoursAlreadyCovered, hoursPostTime, readClosures } from "./daily-hours-story.ts"
+import { ensureDailyHoursStories, hoursAlreadyCovered, hoursPostTime, closuresFromNotice, readClosures } from "./daily-hours-story.ts"
 
 const WLS = "ff62adda-3c81-421a-9c9a-e817d4169f74"
 const CONTACT = {
@@ -225,5 +225,27 @@ describe("daily hours Story over the holidays", () => {
       ]),
       [{ startsOn: "2026-12-25", endsOn: "2026-12-28", name: "Christmas" }]
     )
+  })
+})
+
+describe("the website's holiday notice", () => {
+  it("turns today's or the next closure into closed days", () => {
+    const notice = {
+      active: false,
+      upcoming: true,
+      name: "Summer break January 2027",
+      startsOn: "2027-01-01",
+      endsOn: "2027-01-11",
+      reopensOn: "2027-01-12",
+      shopClosed: true,
+      onlineOpen: true,
+    }
+    assert.deepEqual(closuresFromNotice(notice), [{ startsOn: "2027-01-01", endsOn: "2027-01-11", name: "Summer break January 2027" }])
+  })
+
+  it("ignores a notice that's off, or one that leaves the shop open", () => {
+    assert.deepEqual(closuresFromNotice({ active: false, upcoming: false }), [])
+    assert.deepEqual(closuresFromNotice({ active: true, startsOn: "2027-01-01", endsOn: "2027-01-11", shopClosed: false }), [])
+    assert.deepEqual(closuresFromNotice(null), [])
   })
 })
